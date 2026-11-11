@@ -18,7 +18,13 @@ Drop-in, Returning, and Regular. The cross tab shows attendance counts for
 every main topic by selected layer. Missing main topics are Unclassified, and
 streams without mapped tags are Untagged.
 The page registers Plotly's browser bundle as an HTML dependency so the
-server-rendered Sankey can initialize in deployed Quarto sessions.
+server-rendered Sankey can initialize in deployed Quarto sessions. Only
+plotly-main is preloaded; the legacy typedarray polyfill is unnecessary in
+supported browsers and can fail with GLOBAL undefined.
+The dashboard script preserves the datepicker alias when Shiny exposes only
+bsDatepicker, allowing Bootstrap Datepicker 1.9's ready callback to run.
+Production services must set LANG=C.UTF-8 and LC_ALL=C.UTF-8 so Plotly can
+process non-ASCII stream titles and labels.
 
 The Participation heatmap starts with 10 streams and 20 chatters. Its chart
 frame is capped at 780 pixels wide, with horizontal scrolling on narrow

@@ -36,7 +36,7 @@ source(here::here("r_scripts", "lib", "dashboard", "load.R"))
 # and some deployed Quarto sessions omit its dynamic script dependency.
 community_plotly_assets <- plotly::plot_ly(type = "sankey")$dependencies
 community_plotly_assets <- Filter(
-  function(dependency) dependency$name %in% c("typedarray", "plotly-main"),
+  function(dependency) dependency$name == "plotly-main",
   community_plotly_assets
 )
 
@@ -154,11 +154,12 @@ htmltools::attachDependencies(htmltools::tags$div(
   )
 ), htmltools::htmlDependency(
   name = "community-dashboard",
-  version = "1.0.0",
+  version = "1.0.1",
   src = c(file = normalizePath(here::here(
     "r_scripts", "notebooks", "dashboards", "community_dashboard"
   ))),
   stylesheet = "community-dashboard.css",
+  script = "community-dashboard.js",
   all_files = FALSE
 ))
 ```
