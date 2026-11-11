@@ -45,7 +45,7 @@ dashboard_community_layer_sankey <- function(flow) {
     )
   links <- dplyr::bind_rows(layer_links, topic_links, tag_links)
 
-  plotly::plot_ly(
+  widget <- plotly::plot_ly(
     type = "sankey", arrangement = "snap",
     height = max(640L, 24L * max(nrow(tag_keys), length(streams))),
     node = list(label = labels, color = node_colors, pad = 10, thickness = 12,
@@ -58,4 +58,9 @@ dashboard_community_layer_sankey <- function(flow) {
       margin = list(l = 10, r = 20, t = 20, b = 20),
       font = list(family = "Arial, sans-serif", size = 11, color = "#101f39")
     )
+  # Modern browsers provide typed arrays; the legacy polyfill expects GLOBAL.
+  widget$dependencies <- Filter(
+    function(dependency) dependency$name != "typedarray", widget$dependencies
+  )
+  widget
 }
