@@ -17,6 +17,8 @@ Sankey groups smaller topics, tags, and streams. Layer checkboxes default to
 Drop-in, Returning, and Regular. The cross tab shows attendance counts for
 every main topic by selected layer. Missing main topics are Unclassified, and
 streams without mapped tags are Untagged.
+The page registers Plotly's browser bundle as an HTML dependency so the
+server-rendered Sankey can initialize in deployed Quarto sessions.
 
 The Participation heatmap starts with 10 streams and 20 chatters. Its chart
 frame is capped at 780 pixels wide, with horizontal scrolling on narrow

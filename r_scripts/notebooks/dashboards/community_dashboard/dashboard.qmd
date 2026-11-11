@@ -32,6 +32,14 @@ library(shiny)
 
 source(here::here("r_scripts", "lib", "dashboard", "load.R"))
 
+# Load Plotly's browser bundle with the page. The Sankey is a Shiny output,
+# and some deployed Quarto sessions omit its dynamic script dependency.
+community_plotly_assets <- plotly::plot_ly(type = "sankey")$dependencies
+community_plotly_assets <- Filter(
+  function(dependency) dependency$name %in% c("typedarray", "plotly-main"),
+  community_plotly_assets
+)
+
 community_database_path <- dashboard_resolve_database_path()
 community_startup_talents <- dashboard_community_talent_catalog(community_database_path)
 community_available_dates <- community_startup_talents %>%
@@ -168,7 +176,7 @@ community_section(
 # Community Layers {scrolling="true"}
 
 ```{r}
-htmltools::tagList(
+htmltools::attachDependencies(htmltools::tagList(
   community_section(
     "What Each Layer Attends",
     htmltools::tags$p(
@@ -192,7 +200,7 @@ htmltools::tagList(
     ),
     DT::dataTableOutput("community_layer_table")
   )
-)
+), community_plotly_assets)
 ```
 
 # Participation {scrolling="true"}
