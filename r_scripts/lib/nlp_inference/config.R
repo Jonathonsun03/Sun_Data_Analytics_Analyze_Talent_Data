@@ -1,4 +1,8 @@
 inference_machine_config <- function() {
+  if (!nzchar(Sys.getenv("INFERENCE_MACHINE_MAC"))) {
+    source(here::here("r_scripts", "lib", "utils", "repo_env.R"), local = TRUE)
+    load_repo_env(repo_root = here::here(), keys = "INFERENCE_MACHINE_MAC")
+  }
   config <- list(
     host = Sys.getenv("INFERENCE_MACHINE_HOST", "192.168.1.161"),
     user = Sys.getenv("INFERENCE_MACHINE_SSH_USER", "root"),
@@ -7,7 +11,7 @@ inference_machine_config <- function() {
     ctid = Sys.getenv("INFERENCE_CONTAINER_ID", "106"),
     manage_container = Sys.getenv("INFERENCE_MANAGE_CONTAINER", "false"),
     api_url = Sys.getenv("NLP_INFERENCE_URL", "http://192.168.1.173:8000"),
-    mac = Sys.getenv("INFERENCE_MACHINE_MAC", "10:7B:44:93:28:E2"),
+    mac = Sys.getenv("INFERENCE_MACHINE_MAC"),
     timeout = suppressWarnings(as.numeric(Sys.getenv("INFERENCE_MACHINE_BOOT_TIMEOUT_SEC", "180"))),
     lock_path = Sys.getenv("INFERENCE_MACHINE_LOCK_DIR", "/tmp/sun-data-inference-machine.lock"),
     guard = Sys.getenv("INFERENCE_MACHINE_SHUTDOWN_GUARD_COMMAND", "")
@@ -19,7 +23,6 @@ inference_machine_config <- function() {
     if (!grepl("^[A-Za-z_][A-Za-z0-9_-]*$", config[[name]])) stop("Invalid ", name, call. = FALSE)
   }
   if (!grepl("^[1-9][0-9]*$", config$ctid) ||
-      !grepl("^([[:xdigit:]]{2}:){5}[[:xdigit:]]{2}$", config$mac) ||
       !is.finite(config$timeout) || config$timeout <= 0 ||
       !config$manage_container %in% c("true", "false")) {
     stop("Invalid inference lifecycle configuration.", call. = FALSE)

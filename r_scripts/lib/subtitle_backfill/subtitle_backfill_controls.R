@@ -15,6 +15,16 @@ subtitle_backfill_deadline_reached <- function() {
   proc.time()[["elapsed"]] >= subtitle_backfill_budget$deadline
 }
 
+subtitle_backfill_noon_et <- function(now = Sys.time()) {
+  timezone <- "America/New_York"
+  date <- format(now, "%Y-%m-%d", tz = timezone)
+  as.POSIXct(paste(date, "12:00:00"), tz = timezone)
+}
+
+subtitle_backfill_track_start_cutoff_reached <- function(cutoff, now = Sys.time()) {
+  !is.null(cutoff) && as.numeric(now) >= as.numeric(cutoff)
+}
+
 subtitle_backfill_stop_request_path <- function() {
   subtitle_backfill_env_text(
     "SUBTITLE_BACKFILL_STOP_REQUEST",
@@ -137,11 +147,13 @@ subtitle_backfill_clear_active <- function(path) {
 }
 
 subtitle_backfill_stop_condition <- function() {
+  runtime_budget_reached <- subtitle_backfill_deadline_reached()
   errorCondition(
-    message = if (subtitle_backfill_deadline_reached()) {
+    message = if (runtime_budget_reached) {
       "Transcript backfill reached its runtime budget; progress saved for the next run."
     } else "Transcript backfill stopped by dashboard request.",
-    class = "subtitle_backfill_stop_requested"
+    class = "subtitle_backfill_stop_requested",
+    runtime_budget_reached = runtime_budget_reached
   )
 }
 

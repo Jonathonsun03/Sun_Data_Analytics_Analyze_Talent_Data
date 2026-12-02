@@ -5,6 +5,20 @@ suppressPackageStartupMessages({
 source("r_scripts/lib/duckdb/db_connect.R")
 source("r_scripts/lib/dashboard/data/raw_data_admin.R")
 
+stopifnot(identical(
+  raw_data_admin_transcript_status_label(
+    c("cancelled", "completed", "cancelled", "failed", "completed"),
+    c(
+      "attempted=5; runtime_budget_reached=true",
+      "runtime_budget_reached=true; failed=0",
+      "runtime_budget_reached=false",
+      "runtime_budget_reached=true",
+      NA_character_
+    )
+  ),
+  c(rep("Finished (time limit reached)", 2L), "CANCELLED", "FAILED", "COMPLETED")
+))
+
 legacy_details <- raw_data_admin_transcript_run_details(paste(
   "selected=1730; examined=50; new_started=50; published=0; current=0; failed=50;",
   "requested_blocks=0; reused_blocks=0; [1/1730] video - FAILED: example"

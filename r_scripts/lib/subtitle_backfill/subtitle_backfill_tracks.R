@@ -60,7 +60,6 @@ list_subtitle_backfill_tracks <- function(
       "inferred_speaker_turn_id"
     )
   current_filter_sql <- if (can_exclude_current) {
-    parameters <- c(parameters, list(source_scope, pipeline_version))
     paste(
       "WHERE NOT EXISTS (",
       "SELECT 1 FROM text.subtitle_sentence_units AS sentence",
@@ -77,6 +76,27 @@ list_subtitle_backfill_tracks <- function(
     )
   } else {
     ""
+  }
+
+  has_database_checkpoint <- if (isTRUE(exclude_current) &&
+      subtitle_backfill_relation_exists(con, "ops", "subtitle_reconstruction_blocks")) {
+    parameters <- c(parameters, list(source_scope, pipeline_version))
+    paste(
+      "EXISTS (SELECT 1 FROM ops.subtitle_reconstruction_blocks AS checkpoint",
+      "WHERE checkpoint.video_id = track.video_id",
+      "AND COALESCE(checkpoint.subtitle_language, '') = COALESCE(track.subtitle_language, '')",
+      "AND COALESCE(checkpoint.subtitle_track_type, '') = COALESCE(track.subtitle_track_type, '')",
+      "AND checkpoint.source_checksum_sha256 = track.source_checksum_sha256",
+      "AND checkpoint.source_scope = ? AND checkpoint.pipeline_version = ?",
+      "AND checkpoint.status = 'complete'",
+      "AND NULLIF(trim(checkpoint.punctuated_text), '') IS NOT NULL",
+      "AND NULLIF(trim(checkpoint.punctuation_model), '') IS NOT NULL)"
+    )
+  } else {
+    "FALSE"
+  }
+  if (can_exclude_current) {
+    parameters <- c(parameters, list(source_scope, pipeline_version))
   }
 
   row_checksum_sql <- paste(
@@ -111,7 +131,8 @@ list_subtitle_backfill_tracks <- function(
       ")",
       "SELECT video_id, channel_id, talent_code, subtitle_language,",
       "subtitle_track_type, content_type, title, raw_rows, sequence_start,",
-      "sequence_end FROM track",
+      "sequence_end, source_checksum_sha256,",
+      has_database_checkpoint, "AS has_database_checkpoint FROM track",
       current_filter_sql,
       "ORDER BY raw_rows, video_id"
     ),

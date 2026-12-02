@@ -6,6 +6,9 @@ inference_machine_ready <- function(config) {
   if (api_ready) {
     message("Inference API already ready; wake-on-LAN skipped.")
   } else {
+    if (!grepl("^([[:xdigit:]]{2}:){5}[[:xdigit:]]{2}$", config$mac)) {
+      stop("Set INFERENCE_MACHINE_MAC to a valid Wake-on-LAN MAC in the repository .env.", call. = FALSE)
+    }
     message("Inference API unavailable; sending wake-on-LAN.")
     status <- system2("wakeonlan", shQuote(config$mac))
     if (!identical(status, 0L)) stop("Wake-on-LAN failed.", call. = FALSE)

@@ -1661,7 +1661,7 @@ observe({
     runs$pipeline_run_id,
     paste(
       raw_admin_times(runs$started_at),
-      toupper(runs$status),
+      raw_data_admin_transcript_status_label(runs$status, runs$error_summary),
       attempt_label,
       sep = " • "
     )
@@ -1711,7 +1711,7 @@ output$transcript_run_summary <- renderUI({
   tagList(
     tags$div(
       class = "transcript-batch-summary",
-      summary_item("Status", toupper(raw_admin_value(run$status))),
+      summary_item("Status", raw_data_admin_transcript_status_label(run$status, run$error_summary)),
       summary_item("Duration", duration),
       summary_item("Started", raw_admin_time(run$started_at)),
       summary_item("Finished", raw_admin_time(run$completed_at)),

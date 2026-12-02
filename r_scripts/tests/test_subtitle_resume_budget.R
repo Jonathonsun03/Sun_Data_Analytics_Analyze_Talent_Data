@@ -5,6 +5,22 @@ source("r_scripts/lib/subtitle_backfill/subtitle_backfill_checkpoints.R")
 source("r_scripts/lib/subtitle_backfill/subtitle_backfill_speakers.R")
 source("r_scripts/lib/subtitle_backfill/subtitle_speaker_checkpoints.R")
 
+for (example in list(
+  c("2026-11-28 16:59:59", "2026-11-28 17:00:00"),
+  c("2026-07-28 15:59:59", "2026-07-28 16:00:00")
+)) {
+  before_noon <- as.POSIXct(example[[1]], tz = "UTC")
+  at_noon <- as.POSIXct(example[[2]], tz = "UTC")
+  cutoff <- subtitle_backfill_noon_et(before_noon)
+  stopifnot(
+    identical(as.numeric(cutoff), as.numeric(at_noon)),
+    !subtitle_backfill_track_start_cutoff_reached(cutoff, before_noon),
+    subtitle_backfill_track_start_cutoff_reached(cutoff, at_noon),
+    subtitle_backfill_track_start_cutoff_reached(cutoff, at_noon + 1),
+    !subtitle_backfill_track_start_cutoff_reached(NULL, at_noon)
+  )
+}
+
 local({
   root <- tempfile("subtitle-resume-")
   dir.create(root)
@@ -57,6 +73,31 @@ local({
     FALSE
   }, error = function(error) TRUE)
   stopifnot(failed, identical(before, readRDS(path)))
+
+  # Even an identical edge request must not reuse a pre-window checkpoint.
+  legacy_path <- file.path(root, "legacy.rds")
+  context <- list(source_checksum = "checksum", subtitle_language = "en",
+                  subtitle_track_type = "auto", source_scope = "full_track",
+                  pipeline_version = "subtitle_sentence_v2")
+  model_identity <- list(model = "model", prompt = "prompt")
+  legacy_identity <- list(
+    source_checksum = context$source_checksum, language = context$subtitle_language,
+    track_type = context$subtitle_track_type, scope = context$source_scope,
+    pipeline = context$pipeline_version, sentences = sentences, classifier = model_identity
+  )
+  legacy <- subtitle_speaker_cached_classifier(
+    function(...) "speaker_change", paste0(legacy_path, ".speakers.rds"), legacy_identity
+  )
+  stopifnot(identical(legacy("", "A", "B", "C"), "speaker_change"))
+  before <- calls
+  current <- subtitle_speaker_resume_classifier(
+    classifier, legacy_path, context, sentences, model_identity, force = FALSE
+  )
+  stopifnot(identical(current("", "A", "B", "C"), "same_speaker"), calls == before + 1L)
+  current <- subtitle_speaker_resume_classifier(
+    classifier, legacy_path, context, sentences, model_identity, force = FALSE
+  )
+  stopifnot(identical(current("", "A", "B", "C"), "same_speaker"), calls == before + 1L)
 
   subtitle_backfill_start_budget(14400)
   remaining <- subtitle_backfill_budget$deadline - proc.time()[["elapsed"]]

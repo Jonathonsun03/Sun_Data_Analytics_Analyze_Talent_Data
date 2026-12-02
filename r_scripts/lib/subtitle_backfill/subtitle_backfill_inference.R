@@ -38,13 +38,15 @@ subtitle_backfill_infer_blocks <- function(
     retry_failed,
     force,
     punctuate_fn,
-    stop_requested_fn = function() FALSE) {
+    stop_requested_fn = function() FALSE,
+    on_progress = function(...) NULL) {
   sentence_results <- vector("list", nrow(blocks))
   checkpoint_attempts <- integer()
   local_checkpoints <- checkpoint_state$local
   reused_blocks <- 0L
   requested_blocks <- 0L
 
+  on_progress(0L, nrow(blocks))
   for (block_index in seq_len(nrow(blocks))) {
     if (isTRUE(stop_requested_fn())) {
       stop(subtitle_backfill_stop_condition())
@@ -90,6 +92,7 @@ subtitle_backfill_infer_blocks <- function(
           nrow(blocks),
           " reused from checkpoint"
         )
+        on_progress(block_index, nrow(blocks))
         next
       }
     }
@@ -176,6 +179,7 @@ subtitle_backfill_infer_blocks <- function(
       message("    failed: ", conditionMessage(result))
       if (attempt < max_attempts) Sys.sleep(min(60, 2^(attempt - 1L)))
     }
+    if (block_complete) on_progress(block_index, nrow(blocks))
     if (!block_complete) {
       stop(
         "Block ",

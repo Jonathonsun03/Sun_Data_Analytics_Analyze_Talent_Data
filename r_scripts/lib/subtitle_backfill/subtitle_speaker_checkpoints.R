@@ -33,6 +33,7 @@ subtitle_speaker_resume_classifier <- function(
       scope = context$source_scope,
       pipeline = context$pipeline_version,
       sentences = sentences[, c("text", "speaker_turn_id", "speaker_change")],
+      context_sentences_per_side = subtitle_speaker_context_per_side,
       classifier = classifier_identity
     ),
     force = force

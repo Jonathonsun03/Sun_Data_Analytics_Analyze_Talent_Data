@@ -159,7 +159,6 @@ Configuration defaults are supplied by `inference_machine_config()`:
 
 - `INFERENCE_MACHINE_HOST=192.168.1.161`
 - `INFERENCE_MACHINE_SSH_USER=root`
-- `INFERENCE_MACHINE_MAC=10:7B:44:93:28:E2`
 - `INFERENCE_CONTAINER_HOST=192.168.1.173`
 - `INFERENCE_CONTAINER_SSH_USER=jonathon`
 - `INFERENCE_CONTAINER_ID=106`
@@ -172,6 +171,11 @@ Configuration defaults are supplied by `inference_machine_config()`:
 - `INFERENCE_MACHINE_BOOT_TIMEOUT_SEC=180`: timeout for each readiness stage.
 - `INFERENCE_MACHINE_LOCK_DIR=/tmp/sun-data-inference-machine.lock`
 - `INFERENCE_MACHINE_SHUTDOWN_GUARD_COMMAND`: unset by default; see below.
+
+Set `INFERENCE_MACHINE_MAC` in the repository-root `.env` using the physical
+host's Wake-on-LAN address (format `INFERENCE_MACHINE_MAC=aa:bb:cc:dd:ee:ff`).
+An exported value takes precedence in direct R runs. Dashboard systemd services
+read their deployed `.env` at startup, so restart them after changing the file.
 
 Install `wakeonlan` and `flock`, and configure noninteractive SSH authentication/known hosts
 for both SSH targets in the calling environment. The helper sends Wake-on-LAN

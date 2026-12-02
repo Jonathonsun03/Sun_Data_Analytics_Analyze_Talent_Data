@@ -1,0 +1,16 @@
+[Unit]
+Description=Dedicated FullStop punctuation worker on the GTX 1060
+After=nlp-inference.service
+Requires=nlp-inference.service
+
+[Service]
+User=jonathon
+WorkingDirectory=/opt/nlp-inference
+EnvironmentFile=/etc/nlp-inference/environment
+EnvironmentFile=/etc/nlp-inference/fullstop-gpu.env
+ExecStart=/opt/nlp-inference/.venv/bin/python /opt/nlp-inference/subtitle_fullstop_worker.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

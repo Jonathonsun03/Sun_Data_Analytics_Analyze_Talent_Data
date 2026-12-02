@@ -1,8 +1,17 @@
 # Load and process one candidate track for the batch runner.
 
-subtitle_backfill_process_track <- function(track, config, pipeline_run_id, label) {
+subtitle_backfill_build_blocks <- function(raw_units, track, config) {
+  build_punctuation_blocks(
+    normalize_subtitle_units_for_reconstruction(raw_units),
+    target_words = config$target_words,
+    max_words = config$max_words,
+    talent_name = track$talent_code[[1L]]
+  )
+}
+
+subtitle_backfill_read_track <- function(track, config) {
   talent_assert_processing(track$talent_code[[1]])
-  video_input <- subtitle_backfill_with_reader(
+  subtitle_backfill_with_reader(
     config$db_path,
     config$collection_marker,
     function(con) {
@@ -32,17 +41,26 @@ subtitle_backfill_process_track <- function(track, config, pipeline_run_id, labe
       )
     }
   )
+}
+
+subtitle_backfill_process_track <- function(
+    track, config, pipeline_run_id, label, punctuate_fn = punctuate_text,
+    checkpoint_dir = NULL, preview_rows = NULL, check_sentences = NULL,
+    progress = function(...) NULL, punctuating_stage = "punctuating_serial") {
+  if (!is.null(preview_rows) && is.null(checkpoint_dir)) {
+    stop("Preview inference requires an isolated checkpoint directory.", call. = FALSE)
+  }
+  video_input <- subtitle_backfill_read_track(track, config)
   if (video_input$is_current) {
     return(list(status = "current", examined = TRUE, is_new = FALSE))
   }
 
   tryCatch({
-    blocks <- build_punctuation_blocks(
-      normalize_subtitle_units_for_reconstruction(video_input$raw_units),
-      target_words = config$target_words,
-      max_words = config$max_words,
-      talent_name = track$talent_code[[1]]
-    )
+    if (!is.null(preview_rows)) {
+      video_input$raw_units <- utils::head(video_input$raw_units, preview_rows)
+      video_input$checkpoints <- data.frame()
+    }
+    blocks <- subtitle_backfill_build_blocks(video_input$raw_units, track, config)
     message(label, " - blocks=", nrow(blocks))
 
     result <- reconstruct_subtitle_track_with_checkpoints(
@@ -59,6 +77,12 @@ subtitle_backfill_process_track <- function(track, config, pipeline_run_id, labe
       retry_failed = config$retry_failed,
       force = config$force,
       checkpoints = video_input$checkpoints,
+      checkpoint_dir = checkpoint_dir,
+      punctuate_fn = punctuate_fn,
+      publish = is.null(preview_rows),
+      check_sentences = check_sentences,
+      on_punctuation_progress = function(done, total) progress(punctuating_stage, done, total),
+      on_speaker_progress = function(done, total) progress("speakers", done, total),
       speaker_change_fn = if (config$speaker_turns_enabled) {
         function(previous, sentence_a, sentence_b, following) {
           request_subtitle_speaker_change(
@@ -88,6 +112,7 @@ subtitle_backfill_process_track <- function(track, config, pipeline_run_id, labe
         subtitle_backfill_stop_requested(config$stop_request_path)
       },
       before_publish = function() {
+        if (file.exists(config$collection_marker)) progress("waiting_to_publish")
         talent_assert_processing(track$talent_code[[1]])
         subtitle_backfill_wait_for_collection(
           config$collection_marker,
@@ -95,9 +120,11 @@ subtitle_backfill_process_track <- function(track, config, pipeline_run_id, labe
         )
         talent_assert_processing(track$talent_code[[1]])
         subtitle_backfill_assert_running(config$stop_request_path)
+        progress("publishing")
       }
     )
-    c(list(status = "published", examined = TRUE, is_new = TRUE), result)
+    outcome <- if (is.null(preview_rows)) "published" else "validated"
+    c(list(status = outcome, examined = TRUE, is_new = TRUE), result)
   },
   talent_processing_paused = function(error) {
     list(status = "cancelled", error = error, examined = TRUE, is_new = TRUE)

@@ -96,4 +96,19 @@ result <- infer_subtitle_speaker_turns(sentences, function(...) {
 
 stopifnot(identical(result$inferred_speaker_turn_id, c(1L, 1L, 2L, 3L, 3L)))
 stopifnot(call_index == 3L)
+window_fixture <- data.frame(
+  text = sprintf("S%02d", 1:14),
+  speaker_turn_id = 1L,
+  speaker_change = FALSE
+)
+requests <- list()
+invisible(infer_subtitle_speaker_turns(window_fixture, function(before, a, b, after) {
+  requests[[b]] <<- c(before, a, b, after)
+  "uncertain"
+}))
+stopifnot(
+  identical(requests$S07, c("S02\nS03\nS04\nS05", "S06", "S07", "S08\nS09\nS10\nS11")),
+  identical(requests$S02, c("", "S01", "S02", "S03\nS04\nS05\nS06")),
+  identical(requests$S14, c("S09\nS10\nS11\nS12", "S13", "S14", ""))
+)
 message("Subtitle inferred speaker-turn tests passed.")

@@ -31,15 +31,16 @@ bin/linux/subtitles/run_subtitle_sentence_backfill.sh \
   --max-new-videos 10
 ```
 
-Executable runs now have a four-hour processing budget (14,400 seconds), then
-stop cooperatively and resume saved punctuation and speaker comparisons next run.
+Manual executable runs default to a four-hour processing budget (14,400 seconds),
+then stop cooperatively and resume saved punctuation and speaker comparisons next run.
 Use `--max-runtime-sec N` to override it; `0` disables it. The budget starts with
 the runner, so missed-run catch-up uses four hours from that later start. Allow
 additional time for the current request, transaction, and cleanup; no hard kill
 is used. An already-running R process keeps its previously loaded code/settings.
 
 The initial DuckDB query excludes tracks already current for the exact source
-checksum and pipeline version. `--max-videos` limits that filtered candidate
+checksum and pipeline version. Tracks with matching completed checkpoints
+are queued first. `--max-videos` limits that filtered candidate
 list; with `--force`, it limits the unfiltered list. `--max-new-videos` remains
 the batch work limit, and the options can be combined.
 
@@ -48,9 +49,14 @@ API. A ready API skips wake-on-LAN. If the API is unavailable, the runner sends
 one wake packet and waits for the host, container, and API, stopping after the
 configured readiness timeout rather than polling indefinitely.
 
-The checked-in user-systemd timer runs 50 new videos daily at 07:00
-America/New_York. It sets `INFERENCE_MANAGE_CONTAINER=true`, because CT 106 may
-remain stopped after the physical host wakes.
+The checked-in user-systemd timer starts a two-GPU subtitle backfill daily at
+07:00 America/New_York. At noon Eastern, the service stops starting new videos
+and lets the active video finish and publish. This applies when draining a
+backlog. The next run prioritizes eligible tracks with saved checkpoints.
+While the service is active, systemd skips overlapping timer starts.
+The service sets `INFERENCE_MANAGE_CONTAINER=true`, because CT 106 may remain
+stopped after the physical host wakes. See the
+[runner README](../../../r_scripts/run/Subtitle_clean/README.md#scheduled-two-gpu-handoff).
 
 Install or refresh the default timer with:
 

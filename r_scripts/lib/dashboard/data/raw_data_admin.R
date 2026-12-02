@@ -886,6 +886,18 @@ raw_data_admin_profile <- function(database_path, relation) {
 }
 
 # Transcript operations use exact run lineage; never substitute a newer transcript.
+raw_data_admin_transcript_status_label <- function(status, error_summary) {
+  reached_limit <- grepl(
+    "(^|; )runtime_budget_reached=true(;|$)",
+    error_summary
+  )
+  ifelse(
+    reached_limit & status %in% c("completed", "cancelled"),
+    "Finished (time limit reached)",
+    toupper(status)
+  )
+}
+
 raw_data_admin_transcript_run_details <- function(error_summary) {
   if (length(error_summary) == 0L || is.na(error_summary[[1]]) ||
       !nzchar(trimws(as.character(error_summary[[1]])))) {

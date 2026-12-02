@@ -105,6 +105,8 @@ batch counts, and recorded issues from `ops.pipeline_runs`. Batch counts label
 the backlog at the start separately from the per-run limit and the number of
 videos actually attempted. Legacy run summaries are translated from their old
 internal counter names when displayed.
+Historical and current batches that stop at a configured time limit display
+**Finished (time limit reached)**. The counts show how many videos were published.
 
 Each new batch writes one row per attempted subtitle track to
 `ops.subtitle_backfill_attempts`. The batch table therefore includes successful,

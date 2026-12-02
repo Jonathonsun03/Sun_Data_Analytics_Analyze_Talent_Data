@@ -18,7 +18,8 @@ local({
     }
   })
   Sys.unsetenv(names)
-  Sys.setenv(INFERENCE_MACHINE_LOCK_DIR = lock_path)
+  test_mac <- "02:00:00:00:00:01"
+  Sys.setenv(INFERENCE_MACHINE_LOCK_DIR = lock_path, INFERENCE_MACHINE_MAC = test_mac)
   config <- inference_machine_config()
   stopifnot(config$host == "192.168.1.161", config$user == "root",
             config$container_host == "192.168.1.173", config$container_user == "jonathon",
@@ -30,7 +31,7 @@ local({
   api_ready <- TRUE
   Sys.which <- function(x) setNames(paste0("/mock/", x), x)
   system2 <- function(command, args, ...) {
-    stopifnot(command == "wakeonlan", args == shQuote("10:7B:44:93:28:E2"))
+    stopifnot(command == "wakeonlan", args == shQuote(test_mac))
     record("wake", args)
     api_ready <<- TRUE
     0L
@@ -217,6 +218,7 @@ local({
 local({
   source("r_scripts/lib/nlp_inference/load.R", local = TRUE)
   config <- inference_machine_config()
+  config$mac <- "02:00:00:00:00:01"
   config$manage_container <- TRUE
   config$timeout <- 10
   start_attempts <- 0L

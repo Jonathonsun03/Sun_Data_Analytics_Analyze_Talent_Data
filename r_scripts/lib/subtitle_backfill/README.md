@@ -6,6 +6,7 @@ Backfill functions are separated by responsibility:
 | --- | --- |
 | `subtitle_backfill_tracks.R` | Lists noncurrent tracks, loads sources, and rechecks checksums. |
 | `subtitle_backfill_checkpoints.R` | Builds, loads, validates, and saves checkpoints. |
+| `subtitle_backfill_priority.R` | Orders pending tracks by matching completed checkpoints. |
 | `subtitle_backfill_database.R` | Records canonical run and attempt status. |
 | `subtitle_backfill_access.R` | Short read/write connections, collection waits, and lock retries. |
 | `subtitle_backfill_inference.R` | Runs or reuses punctuation for each block. |
@@ -32,6 +33,8 @@ batch-membership source for operational reporting; the aggregate
 A cooperative dashboard stop request is checked between inference blocks,
 speaker comparisons, retries, and videos. Completed checkpoint files are retained,
 the batch is recorded as `cancelled`, and a later run resumes only incomplete work.
+When an optional runtime budget expires, the batch records the time-limit reason
+and finishes with the results published so far.
 Existing lakehouses constrain attempt statuses, so the interrupted video is
 recorded as `failed` with an explicit dashboard-stop reason, without a schema migration.
 The shell wrapper owns run-token markers and exit cleanup in the narrow shared
@@ -42,6 +45,9 @@ The per-video flow is:
 
 1. `subtitle_backfill_tracks.R` computes source checksums in the initial DuckDB
    query and excludes tracks already current for that checksum and pipeline.
+   The runner puts tracks with matching, completed punctuation checkpoints
+   from the filesystem or DuckDB first, before applying batch limits. The
+   existing order breaks ties, and the runner validates blocks at reuse.
 2. `subtitle_backfill_batch.R` loads each selected source track, rechecks its
    current status, and loads database checkpoints.
 3. `subtitle_backfill_inference.R` reuses checkpoints or requests missing
@@ -52,23 +58,27 @@ The per-video flow is:
    `r_scripts/lib/duckdb/subtitle_sentence_publish.R`.
 
 After punctuation reconstruction, Qwen 3B evaluates adjacent sentences only
-inside the same source-derived turn. Explicit `>>` boundaries are always
-preserved. The cumulative result is published as `inferred_speaker_turn_id`;
+inside the same source-derived turn. Each request includes the two sentences
+being compared and up to four preceding and four following sentences in
+transcript order. Explicit `>>` boundaries are always preserved. The cumulative result is published as `inferred_speaker_turn_id`;
 `speaker_turn_id` and `speaker_change` retain the source-caption interpretation.
 
 The shared DuckDB table definitions remain in
 `r_scripts/lib/duckdb/subtitle_sentence_schema.R` because they define canonical
 storage rather than backfill execution.
 
-## Resuming within a daily runtime budget
+## Scheduled noon cutoff and manual runtime budgets
 
-Executable runs default to a 14,400-second (four-hour) processing budget from
+The scheduled service starts at 7:00 a.m. Eastern and stops admitting new
+tracks at noon Eastern. The admitted track can finish and publish after noon.
+When the cutoff leaves tracks queued, the batch summary records
+`track_start_cutoff_reached=true`. A successful batch records `completed`.
+
+Manual executable runs default to a 14,400-second (four-hour) processing budget from
 runner configuration, including collection waits and inference startup. Override
 with `SUBTITLE_BACKFILL_MAX_RUNTIME_SEC` or the wrapper's `--max-runtime-sec`;
-zero explicitly disables it. Dry runs do not use a deadline. This is a per-run
-budget, not a quota aggregated across manual restarts. A normal 07:00 Eastern
-start requests a graceful stop around 11:00; a missed-run catch-up gets four
-hours from its own start.
+zero disables that elapsed-time budget. The scheduled service uses its noon
+cutoff. Dry runs list candidates at any time of day.
 
 The deadline shares the cooperative dashboard stop condition. It is checked
 between videos, punctuation blocks, speaker comparisons and retries, and while
@@ -82,7 +92,7 @@ at exactly four hours.
 Punctuation retains its existing checkpoint format. Each video's adjacent
 `.rds.speakers.rds` file stores successful classifications and an identity hash
 covering the source checksum, track, pipeline, reconstructed sentences, model,
-endpoint, and prompt. Each result is saved atomically before proceeding. Changed
+endpoint, prompt, and context window. Each result is saved atomically before proceeding. Changed
 identity or `--force` prevents reuse; failed requests are never cached. Turn IDs
 are rebuilt from cached labels and explicit boundaries on resume. Direct callers
 must supply `speaker_cache_identity` to opt into persistent speaker reuse.
@@ -134,3 +144,11 @@ between videos, punctuation blocks, speaker comparisons/retries, and before
 publication. A pause preserves checkpoints and drains the current batch safely.
 The next run skips paused talents. Archive alone does not pause this workflow.
 Read `py_scripts/lib/talent_lifecycle/README.md` for the shared mount setup.
+
+## Manual two-GPU pilot
+
+See the [runner README](../../run/Subtitle_clean/README.md) for selection, isolation, validation, and publication rules. `subtitle_gpu_pilot.R` owns the bounded comparison and one-track prefetch. The canonical publisher owns every full-track write.
+
+## Scheduled GPU handoff
+
+See the [runner README](../../run/Subtitle_clean/README.md#scheduled-two-gpu-handoff) for the service setup and rationale. `subtitle_backfill_gpu_split.R` owns the one-track punctuation worker and SSH tunnel. `subtitle_backfill_progress.R` writes token-scoped stage snapshots for the dashboard.

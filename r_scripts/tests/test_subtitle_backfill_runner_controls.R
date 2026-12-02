@@ -14,6 +14,7 @@ source(file.path("r_scripts", "lib", "duckdb", "subtitle_sentence_publish.R"))
 source(file.path("r_scripts", "lib", "subtitle_backfill", "subtitle_backfill_tracks.R"))
 source(file.path("r_scripts", "lib", "subtitle_backfill", "subtitle_backfill_database.R"))
 source(file.path("r_scripts", "lib", "subtitle_backfill", "subtitle_backfill_checkpoints.R"))
+source(file.path("r_scripts", "lib", "subtitle_backfill", "subtitle_backfill_priority.R"))
 source(file.path("r_scripts", "lib", "subtitle_backfill", "subtitle_backfill_inference.R"))
 source(file.path(
   "r_scripts", "lib", "subtitle_backfill", "subtitle_backfill_reconstruction.R"
@@ -114,10 +115,9 @@ no_work_status <- system2(
 )
 assert_equal(no_work_status, 0L, "An empty filtered selection should succeed")
 
-for (index in c(2L, 4L)) {
-  raw <- raw_tracks[[index]]
+make_complete_checkpoint <- function(raw) {
   built <- build_track_result(raw)
-  checkpoint <- subtitle_backfill_checkpoint_frame(
+  subtitle_backfill_checkpoint_frame(
     raw,
     built$blocks,
     subtitle_sentence_source_checksum(raw),
@@ -129,11 +129,41 @@ for (index in c(2L, 4L)) {
     paste0(built$blocks$model_input_text[[1]], "."),
     "fullstop-test"
   )
-  save_subtitle_backfill_checkpoints(
-    checkpoint,
-    subtitle_backfill_checkpoint_path(db_path, raw$video_id[[1]])
-  )
 }
+
+saved <- make_complete_checkpoint(raw_tracks[[4L]])
+stale <- make_complete_checkpoint(raw_tracks[[2L]])
+stale$source_checksum_sha256 <- "previous-source"
+save_subtitle_backfill_checkpoints(saved, subtitle_backfill_checkpoint_path(db_path, "d-new"))
+save_subtitle_backfill_checkpoints(stale, subtitle_backfill_checkpoint_path(db_path, "b-new"))
+prioritized <- subtitle_backfill_prioritize_resumable_tracks(
+  pending_tracks, db_path, "full_track", "subtitle_sentence_v2"
+)
+assert_equal(prioritized$video_id, c("d-new", "b-new"), "Matching checkpoints should go first")
+assert_equal(
+  subtitle_backfill_prioritize_resumable_tracks(
+    pending_tracks, db_path, "full_track", "new-pipeline"
+  )$video_id,
+  pending_tracks$video_id,
+  "A checkpoint for a different pipeline should not change discovery order"
+)
+dry_run <- system2(
+  file.path(R.home("bin"), "Rscript"),
+  c("--vanilla", "r_scripts/run/Subtitle_clean/backfill_subtitle_sentences.R"),
+  env = c(
+    "TALENT_LOAD_REPO_ENV=false",
+    paste0("TALENT_DATALAKE_ROOT=", test_root),
+    "SUBTITLE_BACKFILL_DRY_RUN=true",
+    "SUBTITLE_BACKFILL_MAX_VIDEOS=1"
+  ),
+  stdout = TRUE,
+  stderr = TRUE
+)
+stopifnot(
+  is.null(attr(dry_run, "status")),
+  any(grepl("d-new", dry_run, fixed = TRUE)),
+  !any(grepl("b-new", dry_run, fixed = TRUE))
+)
 
 runner_status <- system2(
   file.path(R.home("bin"), "Rscript"),
@@ -181,11 +211,11 @@ attempts <- DBI::dbGetQuery(
 )
 DBI::dbDisconnect(con, shutdown = TRUE)
 
-assert_equal(published, "b-new", "--max-new-videos did not stop after one new video")
+assert_equal(published, "d-new", "--max-new-videos did not stop after the resumable video")
 stopifnot(
   nrow(attempts) == 1L,
   attempts$candidate_position[[1]] == 1L,
-  attempts$video_id[[1]] == "b-new",
+  attempts$video_id[[1]] == "d-new",
   attempts$status[[1]] == "published",
   attempts$sentences[[1]] == 1L,
   attempts$blocks[[1]] == 1L,
@@ -201,5 +231,69 @@ if (!grepl(
 )) {
   stop("Filtered candidate accounting was incorrect: ", summary, call. = FALSE)
 }
+
+upsert_subtitle_backfill_checkpoint(db_path, make_complete_checkpoint(raw_tracks[[2L]]))
+con <- DBI::dbConnect(duckdb::duckdb(), dbdir = db_path, read_only = TRUE)
+db_only <- list_subtitle_backfill_tracks(con, video_id = "b-new", exclude_current = TRUE)
+DBI::dbDisconnect(con, shutdown = TRUE)
+stopifnot(identical(db_only$has_database_checkpoint, TRUE))
+
+local({
+  con <- DBI::dbConnect(duckdb::duckdb(), dbdir = db_path)
+  DBI::dbAppendTable(con, DBI::Id(schema = "text", table = "subtitle_units"), make_raw_track("e-new"))
+  DBI::dbDisconnect(con, shutdown = TRUE)
+  unlink(subtitle_backfill_checkpoint_path(db_path, "b-new"))
+
+  withr::local_envvar(c(
+    TALENT_DATALAKE_ROOT = test_root,
+    TALENT_LOAD_REPO_ENV = "false",
+    SUBTITLE_BACKFILL_DRY_RUN = "false",
+    SUBTITLE_BACKFILL_STOP_AT_NOON_ET = "true",
+    SUBTITLE_BACKFILL_MAX_RUNTIME_SEC = "0",
+    SUBTITLE_BACKFILL_MAX_NEW_VIDEOS = "0",
+    SUBTITLE_BACKFILL_SPEAKER_TURNS_ENABLED = "false"
+  ))
+  runner <- new.env()
+  code <- parse("r_scripts/run/Subtitle_clean/backfill_subtitle_sentences.R")
+  eval(code[seq_len(length(code) - 2L)], runner)
+  past_noon <- TRUE
+  inference_started <- FALSE
+  worker_closed <- FALSE
+  runner$subtitle_backfill_track_start_cutoff_reached <- function(cutoff) past_noon
+  runner$ensure_inference_machine <- function(...) inference_started <<- TRUE
+  runner$subtitle_backfill_gpu_enabled <- function(...) TRUE
+  runner$subtitle_backfill_gpu_worker <- function(...) {
+    list(
+      take = function(index, track) {
+        stopifnot(index == 1L, identical(track$video_id[[1]], "b-new"))
+        past_noon <<- TRUE
+        list(requested_blocks = 0L, reused_blocks = 1L)
+      },
+      submit = function(...) stop("Prefetch started after noon."),
+      close = function() worker_closed <<- TRUE
+    )
+  }
+  stopifnot(runner$run_backfill() == 0L, !inference_started)
+  past_noon <- FALSE
+  stopifnot(runner$run_backfill() == 0L, inference_started, worker_closed)
+
+  con <- DBI::dbConnect(duckdb::duckdb(), dbdir = db_path, read_only = TRUE)
+  on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  latest <- DBI::dbGetQuery(con, paste(
+    "SELECT pipeline_run_id, status, error_summary FROM ops.pipeline_runs",
+    "WHERE pipeline_name = 'subtitle_sentence_backfill' ORDER BY started_at DESC LIMIT 1"
+  ))
+  attempts <- DBI::dbGetQuery(
+    con,
+    "SELECT video_id, status FROM ops.subtitle_backfill_attempts WHERE batch_pipeline_run_id = ?",
+    params = list(latest$pipeline_run_id[[1]])
+  )
+  stopifnot(
+    identical(latest$status, "completed"),
+    grepl("track_start_cutoff_reached=true", latest$error_summary, fixed = TRUE),
+    identical(attempts$video_id, "b-new"),
+    identical(attempts$status, "published")
+  )
+})
 
 cat("subtitle backfill runner control tests passed\n")
