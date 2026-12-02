@@ -40,7 +40,7 @@ scheduled state, or write an export.
 
 ```{mermaid}
 flowchart TD
-  A[Maintained prompt source<br/>prompts/title_classification] -->|R: publish_title_version.R| B[classification.title_versions]
+  A[Maintained prompt source<br/>prompts/lib/title_classification] -->|R: publish_title_version.R| B[classification.title_versions]
   C[Reusable talent profile source] -->|R: build_talent_profile.R| D[catalog.talent_profiles]
   E[catalog.videos<br/>current titles and hashes] --> F[R: 08_build_batch_classification.R]
   B --> F

@@ -29,7 +29,7 @@ DBI::dbExecute(con, "CREATE TABLE catalog.talents (talent_code VARCHAR PRIMARY K
 DBI::dbExecute(con, "CREATE TABLE catalog.videos (video_id VARCHAR PRIMARY KEY, channel_id VARCHAR NOT NULL, talent_code VARCHAR NOT NULL, title VARCHAR, published_at TIMESTAMP, content_type VARCHAR, title_hash VARCHAR, is_available BOOLEAN NOT NULL DEFAULT TRUE)")
 ensure_title_classification_schema(con)
 
-prompt_root <- repo_path("prompts", "title_classification")
+prompt_root <- repo_path("prompts", "lib", "title_classification")
 definitions <- load_definition_texts(file.path(prompt_root, "definitions"))
 schema <- jsonlite::fromJSON(file.path(prompt_root, "base", "output_schema.json"), simplifyVector = FALSE)
 schema <- extend_schema_with_definitions(schema, definitions)

@@ -17,7 +17,7 @@ fi
 unset _ENV_ROOT
 
 REPO="${REPO:-${TALENT_REPO_ROOT:-$HOME/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data}}"
-DEFAULT_PROMPT_FILE="$REPO/prompts/qualitative_coding/monetary_conversation/prompt_wrapper.md"
+DEFAULT_PROMPT_FILE="$REPO/prompts/run/qualitative_coding/monetary_conversation/prompt_wrapper.md"
 PROMPT_FILE="${PROMPT_FILE:-$DEFAULT_PROMPT_FILE}"
 CODEX_BIN="${CODEX_BIN:-codex}"
 CODEX_MODEL="${CODEX_MODEL:-}"
@@ -47,7 +47,7 @@ Usage:
 
 Description:
   Cron-friendly Codex runner for the qualitative coding stage. It feeds
-  prompts/qualitative_coding/monetary_conversation/prompt_wrapper.md into
+  prompts/run/qualitative_coding/monetary_conversation/prompt_wrapper.md into
   `codex exec`, with optional run scope appended for talent, transcript, and
   transcript count.
 

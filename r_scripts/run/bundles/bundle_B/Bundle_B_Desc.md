@@ -47,7 +47,7 @@ Interpretation stage:
 
 - Script: `bin/linux/render_reports/bundle_B/run_bundle_B_interpretations.sh`
 - Reads Bundle B artifacts from the datalake
-- Builds one `input.md` per prompt folder under `prompts/reports/bundle_b/`
+- Builds one `input.md` per prompt folder under `prompts/run/reports/bundle_b/`
 - Runs `codex exec`
 - Writes one `output.md` per prompt under:
   - `<datalake_root>/<talent>/reports/bundle_B/interpretations/<section>/<prompt>/output.md`

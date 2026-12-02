@@ -13,7 +13,7 @@ Align Bundle B to the same customized-text workflow already implemented for Bund
 
 Bundle B prompts live under:
 
-- `prompts/reports/bundle_b/`
+- `prompts/run/reports/bundle_b/`
 
 The prompt tree follows the report structure:
 

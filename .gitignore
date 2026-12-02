@@ -3,8 +3,8 @@
 *.json
 *.txt
 !py_scripts/requirements.txt
-!prompts/title_classification/**/*.json
-!prompts/title_classification/**/*.txt
+!prompts/lib/title_classification/**/*.json
+!prompts/lib/title_classification/**/*.txt
 
 # Local runtime and cache artifacts
 .venv/

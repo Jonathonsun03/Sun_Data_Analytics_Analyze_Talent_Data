@@ -34,7 +34,7 @@ load_repo_env(REPO_ROOT)
 PROMPT_SPEC_PATH = Path(
     os.environ.get(
         "SUMMARY_CLASSIFICATION_PROMPT_FILE",
-        REPO_ROOT / "prompts" / "overall_themes" / "overall_channel_summary.md",
+        REPO_ROOT / "prompts" / "run" / "overall_themes" / "overall_channel_summary.md",
     )
 )
 SKIP_DIRS = {"VarianceProject"}

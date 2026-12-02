@@ -25,7 +25,7 @@ The implementation should mirror the Bundle A pattern as closely as possible unl
 
 Use Bundle A as the exact reference pattern for architecture, naming, and testing:
 
-- Prompt tree: `prompts/reports/bundle_a/`
+- Prompt tree: `prompts/run/reports/bundle_a/`
 - Template: `r_scripts/notebooks/reports/Bundle_A/Bundle_A.Rmd`
 - Import/artifact builder: `r_scripts/run/bundle_A/import_data.r`
 - Render script: `r_scripts/run/bundle_A/render_bundle_A.R`
@@ -42,7 +42,7 @@ Use Bundle A as the exact reference pattern for architecture, naming, and testin
 
 Create a Bundle B prompt tree under:
 
-- `prompts/reports/bundle_b/`
+- `prompts/run/reports/bundle_b/`
 
 Requirements:
 

@@ -17,7 +17,7 @@ fi
 unset _ENV_ROOT
 
 REPO="${REPO:-${TALENT_REPO_ROOT:-$HOME/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data}}"
-DEFAULT_PROMPT_FILE="$REPO/prompts/summaries/stream_summary_codex.md"
+DEFAULT_PROMPT_FILE="$REPO/prompts/run/summaries/stream_summary_codex.md"
 PROMPT_FILE="${PROMPT_FILE:-$DEFAULT_PROMPT_FILE}"
 TALENT_SCOPE=""
 LIMIT_SCOPE=""

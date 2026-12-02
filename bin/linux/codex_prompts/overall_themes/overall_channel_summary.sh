@@ -17,7 +17,7 @@ fi
 unset _ENV_ROOT
 
 REPO="${REPO:-${TALENT_REPO_ROOT:-$HOME/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data}}"
-DEFAULT_PROMPT_FILE="$REPO/prompts/overall_themes/overall_channel_summary.md"
+DEFAULT_PROMPT_FILE="$REPO/prompts/run/overall_themes/overall_channel_summary.md"
 PROMPT_FILE="${PROMPT_FILE:-$DEFAULT_PROMPT_FILE}"
 TALENT_SCOPE=""
 TALENT_DATA_ROOT_FOR_LOGS="${TALENT_DATALAKE_ROOT:?Set TALENT_DATA_ROOT or TALENT_DATALAKE_ROOT in .env}"

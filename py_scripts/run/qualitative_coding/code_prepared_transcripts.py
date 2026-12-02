@@ -192,7 +192,7 @@ def main() -> int:
     parser.add_argument(
         "--prompt-template",
         type=Path,
-        default=REPO_ROOT / "prompts" / "qualitative_coding" / "monetary_conversation" / "qualitative_coding_prompt.md",
+        default=REPO_ROOT / "prompts" / "run" / "qualitative_coding" / "monetary_conversation" / "qualitative_coding_prompt.md",
     )
     args = parser.parse_args()
 

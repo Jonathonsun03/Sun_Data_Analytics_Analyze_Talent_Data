@@ -86,7 +86,7 @@ bin/linux/ena_precoding/code_qualitative_transcripts.sh
 Current prompt folder:
 
 ```text
-prompts/qualitative_coding/monetary_conversation
+prompts/run/qualitative_coding/monetary_conversation
 ```
 
 The direct Codex coding wrapper:
@@ -128,7 +128,7 @@ Avaritia prepared transcript folder:
 Prompt folder:
 
 ```text
-prompts/qualitative_coding/monetary_conversation
+prompts/run/qualitative_coding/monetary_conversation
 ```
 
 Wrapper folder:

@@ -45,7 +45,7 @@ Practical interpretation:
   - `tags`
   - `confidence`
 - Confirmed these are enforced by the active schema in:
-  - `prompts/title_classification/base/schema_v2.json`
+  - `prompts/lib/title_classification/base/schema_v2.json`
 - Confirmed the classifier run script is:
   - `r_scripts/run/Title_classification/title_classification/02_classify_pending_titles.R`
 - Talent profiles are now resolved by canonical `talent_code`, with a reusable

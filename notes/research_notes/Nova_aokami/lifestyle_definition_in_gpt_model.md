@@ -13,7 +13,7 @@ In other words, for Nova the model treats `lifestyle` as a broad conversation/li
 - Historical v6 full-prompt snapshot (removed after migration to versioned DuckDB prompt records).
   - The schema allows `topic` values: `music`, `gaming`, `lifestyle`, `education`, `news_commentary`, `comedy`, `sports`, `technology`, `other`.
   - `lifestyle` appears only as an enum option, not with its own dedicated inclusion/exclusion criteria.
-- `prompts/title_classification/definitions/personality_conversation.txt`
+- `prompts/lib/title_classification/definitions/personality_conversation.txt`
   - Defines the related boolean code as content centered on direct speaking, Q&A, life updates, reactions, or open conversation.
   - Inclusion examples: `chat`, `talk`, `Q&A`, `questions`, `storytime`, `life update`, `reacts to`.
   - Mapping guidance says this code is usually mapped to `topic = lifestyle`, `education`, `comedy`, or `news_commentary` depending on subject.

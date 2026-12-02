@@ -17,7 +17,7 @@ fi
 unset _ENV_ROOT
 
 REPO="${REPO:-${TALENT_REPO_ROOT:-$HOME/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data}}"
-DEFAULT_PROMPT_FILE="$REPO/prompts/streamer_personality/streamer_personality_open_coding.md"
+DEFAULT_PROMPT_FILE="$REPO/prompts/run/streamer_personality/streamer_personality_open_coding.md"
 PROMPT_FILE="${PROMPT_FILE:-$DEFAULT_PROMPT_FILE}"
 CODEX_MODEL="${CODEX_MODEL:-gpt-5.4}"
 TALENT_SCOPE=""

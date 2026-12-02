@@ -10,7 +10,7 @@ Refactor logic:
   - `streamer_personality_unique_features.sh` -> `streamer_personality_unique_features.md`
   - `streamer_personality_qualitative_codebook.sh` -> `streamer_personality_qualitative_codebook.md`
   - `streamer_personality_profile.sh` -> `streamer_personality_profile.md`
-- Keep the cross-talent shared-baseline prompt out of this folder. That workflow lives under `prompts/shared_qualities/` because its shell entry point lives under `bin/linux/codex_prompts/shared_qualities/`.
+- Keep the cross-talent shared-baseline prompt out of this folder. That workflow lives under `prompts/run/shared_qualities/` because its shell entry point lives under `bin/linux/codex_prompts/shared_qualities/`.
 
 Pipeline note:
 

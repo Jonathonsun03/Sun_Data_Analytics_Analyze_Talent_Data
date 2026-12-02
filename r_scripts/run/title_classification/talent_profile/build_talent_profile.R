@@ -61,7 +61,7 @@ if (use_gpt) {
   source(repo_path("r_scripts", "lib", "ChatGPT", "chatgpt_load_all.R"))
   chatgpt_load_all(exclude_dirs = c("examples"))
 }
-discovery_root <- repo_path("prompts", "title_classification", "discovery")
+discovery_root <- repo_path("prompts", "lib", "title_classification", "discovery")
 pipeline_run_id <- title_classification_pipeline_run_id("talent_profile_builder")
 if (execute) {
   register_title_classification_run(

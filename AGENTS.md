@@ -4,6 +4,17 @@
 - This repository is the main code-writing workspace.
 - Keep project-specific prompts in `prompts/` within this repository.
 
+## Choose R, Python, and prompts
+- First identify the deliverable and the maintained workflow that will produce it. Extend that workflow in its current language. For a new workflow, use the rules below; do not create parallel R and Python implementations without a concrete need.
+- Choose R when the primary deliverable is a statistical analysis, model, visualization, Quarto report/dashboard, or data publication that builds on the maintained R lakehouse helpers. Examples: an ENA analysis, a report bundle, or publishing a qualitative coding dataset.
+- Choose Python when the primary deliverable is a service integration, long-running worker, API/CLI automation, or Python-based model/data-processing pipeline. Examples: a Cloudflare synchronization, an inference service coordinator, or a Python qualitative-coding preparation step.
+- Choose a prompt when the deliverable is the instructions given to a person or model: a task specification, coding rules, examples, or required output format. Store complete task prompts in `prompts/run/`, reusable prompt components assembled by code in `prompts/lib/`, and trials in `prompts/experimental/`. A prompt does not fetch data, schedule work, validate output, or publish results; a runner does those jobs.
+- Choose an R or Python script when the task must execute repeatably: read inputs, invoke a model or API, validate data, transform it, or write outputs. Put its runnable entrypoint in that language's `run/` tree and reusable operations in `lib/`. A script may load a prompt as an input.
+- A workflow may use all three: a prompt defines the model task, an R or Python runner loads and applies it, and either language may consume the resulting data through a documented interface. Do not duplicate the prompt text in both languages; keep one maintained source or an explicitly published immutable snapshot.
+- When crossing languages, pass data through a documented file format, database relation, or command interface. State who owns the schema, version, validation, and publication step. Do not call into another language's private `lib/` files as an undocumented interface.
+- Keep language-neutral SQL in `sql_queries/` when it is reused across languages. Keep language-specific query loading and parameter binding in the respective `lib/` tree.
+- Document the R, Python, and prompt roles of a mixed workflow in its nearest workflow README, including its entrypoint and the path of each maintained prompt. If a new language is introduced, explain the capability it supplies and the interface between stages.
+
 ## Data locations
 - Read raw and intermediate data from `/mnt/datalake/`.
 - Write non-code outputs, reports, and rendered artifacts to `/mnt/datalake/`.

@@ -12,7 +12,7 @@ Refactor logic:
 Workflow roles:
 
 - `stream_summary_codex.md` creates one per-stream markdown summary from each `text_playback/*.csv`.
-- Whole-channel theme synthesis lives under `prompts/overall_themes/` because it is downstream of per-stream summaries and may include personality, monetary, pacing, and other recurring channel-level themes.
+- Whole-channel theme synthesis lives under `prompts/run/overall_themes/` because it is downstream of per-stream summaries and may include personality, monetary, pacing, and other recurring channel-level themes.
 
 Scheduled stream-summary runs:
 

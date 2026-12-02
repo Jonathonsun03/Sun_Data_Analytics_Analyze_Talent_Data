@@ -46,6 +46,27 @@ Core design rules:
 - Pipeline executions and source provenance reuse `ops.pipeline_runs` and
   `ops.source_files`.
 
+### Choosing R, Python, and prompts
+
+| Primary job | Choose | Example |
+| --- | --- | --- |
+| Analyze data, fit a statistical model, draw plots, render Quarto, or publish through the maintained R lakehouse helpers | `r_scripts/` | ENA analysis, report bundle, qualitative dataset publication |
+| Integrate with a service, run a worker, automate an API/CLI, or build a Python processing pipeline | `py_scripts/` | Cloudflare sync, inference coordinator, coding preparation |
+| Tell a person or model how to perform a task or format an answer | `prompts/run/` for complete tasks; `prompts/lib/` for components assembled by code | Coding rubric, classification instructions, output specification |
+| Run a task repeatably: fetch, invoke, validate, transform, or publish | An R or Python script in `run/`, with reusable code in `lib/` | Load a prompt, call a model, validate its response, publish results |
+| Share SQL between R and Python | `sql_queries/` | One query loaded and parameterized by each language |
+
+Extend an existing workflow in its current language unless another language
+provides a specific needed capability. For new work, choose by the primary job
+above. A workflow can use a prompt, R, and Python together. For example, a
+Python step can prepare model inputs using a maintained prompt, while an R
+step publishes validated coding and analyzes it. Its workflow README should
+identify the entrypoint, the maintained prompt, each stage's owner, and the
+file, database, or command
+interface between stages. Code owns execution and validation; prompt files own
+the model instructions. See [AGENTS.md](AGENTS.md) for the full placement and
+cross-language rules.
+
 ## Repository Layout
 
 | Path | Purpose |
@@ -54,7 +75,9 @@ Core design rules:
 | `bin/windows/` | Windows-specific operating wrappers |
 | `config/` | Checked-in runtime and service configuration templates |
 | `notes/` | Architecture, research, product, and scripting notes; not canonical pipeline state |
-| `prompts/` | Maintained prompt specifications and archived prompt-family references |
+| `prompts/lib/` | Reusable prompt components assembled by code |
+| `prompts/run/` | Complete task prompts selected by people or runners |
+| `prompts/experimental/` | Prompt trials outside maintained workflows |
 | `py_scripts/lib/` | Shared Python modules |
 | `py_scripts/run/` | Runnable Python pipeline and synchronization entrypoints |
 | `py_scripts/notebooks/` | Python analysis notebooks |
@@ -134,7 +157,7 @@ state.
 
 | Component | Location |
 | --- | --- |
-| Prompt, definitions, and output-schema source | `prompts/title_classification/` |
+| Prompt, definitions, and output-schema source | `prompts/lib/title_classification/` |
 | Shared R schema, storage, prompt, and profile helpers | `r_scripts/lib/title_classification/` |
 | R publishing, batch-building, applying, preview, and export entrypoints | `r_scripts/run/title_classification/` |
 | Shell lifecycle wrappers | `bin/linux/classification/` |
@@ -422,7 +445,7 @@ separate systems and were not removed by this refactor.
 
 See [`bin/linux/classification/README.md`](bin/linux/classification/README.md)
 and
-[`prompts/title_classification/README.md`](prompts/title_classification/README.md)
+[`prompts/lib/title_classification/README.md`](prompts/lib/title_classification/README.md)
 for focused operational and prompt-maintenance details.
 
 ## Qualitative Coding

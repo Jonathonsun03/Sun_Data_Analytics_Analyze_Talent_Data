@@ -15,7 +15,7 @@ Execution guard:
 
 Repository workflow rules:
 - This is the maintained Codex prompt for creating per-stream summary markdown files from text replay CSVs.
-- Keep this prompt under `prompts/summaries/`.
+- Keep this prompt under `prompts/run/summaries/`.
 - Do not create or modify raw input files.
 - Do not create new scripts unless explicitly asked. This workflow can be executed directly by Codex from this prompt.
 
@@ -66,7 +66,7 @@ Start every output markdown with:
 
 ```
 Source summary prompt version: stream_summary_codex_v1
-Source summary prompt path/label: prompts/summaries/stream_summary_codex.md
+Source summary prompt path/label: prompts/run/summaries/stream_summary_codex.md
 Source text replay file: <absolute input CSV path>
 Analysis conducted: YYYY-MM-DD HH:MM TZ
 ```
@@ -77,7 +77,7 @@ Required output structure:
 # Stream Summary: <readable stream title or filename stem>
 
 Source summary prompt version: stream_summary_codex_v1
-Source summary prompt path/label: prompts/summaries/stream_summary_codex.md
+Source summary prompt path/label: prompts/run/summaries/stream_summary_codex.md
 Source text replay file: <absolute input CSV path>
 Analysis conducted: YYYY-MM-DD HH:MM TZ
 

@@ -27,7 +27,7 @@ In practical terms:
 
 ### Prompt definitions
 
-- `prompts/reports/bundle_a/`
+- `prompts/run/reports/bundle_a/`
 
 Prompt folders were reorganized to mirror the actual Bundle A section headings:
 
@@ -247,4 +247,4 @@ To add customized text to another bundle, reuse the same sequence:
 
 For Bundle B specifically, this note should be paired with:
 
-- `prompts/reports/bundle_b/BUNDLE_B_CUSTOM_TEXT_IMPLEMENTATION_PROMPT.md`
+- `prompts/run/reports/bundle_b/BUNDLE_B_CUSTOM_TEXT_IMPLEMENTATION_PROMPT.md`

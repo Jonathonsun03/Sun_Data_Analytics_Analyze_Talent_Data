@@ -36,7 +36,7 @@ Shared baseline prompt:
 Current maintained Codex prompt wrappers:
 
 - `/home/jonathon/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data/bin/linux/codex_prompts/personality/personality_open_coding.sh`
-- `/home/jonathon/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data/bin/linux/codex_prompts/shared_qualities/shared_behavior_baseline.sh`
+- `/home/jonathon/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data/bin/linux/codex_prompts/run/shared_qualities/shared_behavior_baseline.sh`
 - `/home/jonathon/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data/bin/linux/codex_prompts/personality/personality_unique_features.sh`
 - `/home/jonathon/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data/bin/linux/codex_prompts/personality/personality_qualitative_codebook.sh`
 - `/home/jonathon/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data/bin/linux/codex_prompts/personality/personality_profile.sh`
@@ -72,7 +72,7 @@ Why this step matters:
 - without it, downstream profiles tend to call generic streamer traits unique
 
 Main runner:
-- `/home/jonathon/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data/bin/linux/codex_prompts/shared_qualities/shared_behavior_baseline.sh`
+- `/home/jonathon/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data/bin/linux/codex_prompts/run/shared_qualities/shared_behavior_baseline.sh`
 
 Primary outputs:
 - `/mnt/datalake/DataLake/Sun_Data_Analytics/Processed/Talent_Data/Qualitative Codebooks/concept_areas/interaction_views/monetary_personality_shared/current/shared_behavior_baseline_codex.md`
@@ -189,7 +189,7 @@ Organizational decision:
 The Codex prompt wrappers now write logs to processed-log space rather than repo-local logs:
 
 - `/mnt/datalake/DataLake/Sun_Data_Analytics/Processed/Logs/codex_prompts/personality/...`
-- `/mnt/datalake/DataLake/Sun_Data_Analytics/Processed/Logs/codex_prompts/shared_qualities/...`
+- `/mnt/datalake/DataLake/Sun_Data_Analytics/Processed/Logs/codex_prompts/run/shared_qualities/...`
 
 This keeps prompt-run logs with processed outputs instead of mixing them into the repository.
 

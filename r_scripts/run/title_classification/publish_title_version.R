@@ -24,7 +24,7 @@ title_version_id <- arg_value("--title-version-id", "title-v7")
 taxonomy_version <- arg_value("--taxonomy-version", "v7")
 prompt_version <- arg_value("--prompt-version", "v7")
 db_path_arg <- arg_value("--db-path", "")
-prompt_root <- repo_path("prompts", "title_classification")
+prompt_root <- repo_path("prompts", "lib", "title_classification")
 
 source(repo_path("r_scripts", "lib", "utils", "datalake_root.r"))
 source(repo_path("r_scripts", "lib", "duckdb", "db_connect.R"))

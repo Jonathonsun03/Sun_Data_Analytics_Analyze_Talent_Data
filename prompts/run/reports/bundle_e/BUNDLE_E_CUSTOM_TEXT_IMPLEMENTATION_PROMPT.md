@@ -18,7 +18,7 @@ The result should feel architecturally consistent with Bundle A and Bundle B rat
 
 - Read raw and intermediate data from `/mnt/datalake/`
 - Write rendered artifacts, interpretations, logs, and final reports to `/mnt/datalake/`
-- Keep Bundle E prompts in this repository under `prompts/reports/bundle_e/`
+- Keep Bundle E prompts in this repository under `prompts/run/reports/bundle_e/`
 - Do not create new scripts in the datalake
 - Do not create files in the repository root
 - Reuse existing project utilities where possible
@@ -27,7 +27,7 @@ The result should feel architecturally consistent with Bundle A and Bundle B rat
 
 Prompts:
 
-- `prompts/reports/bundle_e/`
+- `prompts/run/reports/bundle_e/`
 
 Per-talent datalake output:
 
@@ -59,7 +59,7 @@ Do not assume Bundle E has the same sections as Bundle A or B. Derive the prompt
 
 Create a prompt hierarchy under:
 
-- `prompts/reports/bundle_e/`
+- `prompts/run/reports/bundle_e/`
 
 The top-level folders should mirror Bundle E's actual major report sections.
 

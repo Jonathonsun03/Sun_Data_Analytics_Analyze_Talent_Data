@@ -82,20 +82,20 @@ bin/linux/codex_prompts/
 Important pairing added:
 
 ```text
-prompts/overall_themes/overall_channel_summary.md
-bin/linux/codex_prompts/overall_themes/overall_channel_summary.sh
+prompts/run/overall_themes/overall_channel_summary.md
+bin/linux/codex_prompts/run/overall_themes/overall_channel_summary.sh
 ```
 
 The old `summarizing_stream_v2` prompt/runner was replaced by this clearer overall-channel naming:
 
 ```text
 old:
-  prompts/summaries/summarizing_stream_v2.md
-  bin/linux/codex_prompts/summaries/summarizing_stream_v2.sh
+  prompts/run/summaries/summarizing_stream_v2.md
+  bin/linux/codex_prompts/run/summaries/summarizing_stream_v2.sh
 
 new:
-  prompts/overall_themes/overall_channel_summary.md
-  bin/linux/codex_prompts/overall_themes/overall_channel_summary.sh
+  prompts/run/overall_themes/overall_channel_summary.md
+  bin/linux/codex_prompts/run/overall_themes/overall_channel_summary.sh
 ```
 
 `summaries/` is now reserved for per-stream summary generation.
@@ -115,15 +115,15 @@ cat "$PROMPT_FILE" | codex exec \
 Active runners:
 
 ```text
-bin/linux/codex_prompts/summaries/stream_summary_codex.sh
-bin/linux/codex_prompts/overall_themes/overall_channel_summary.sh
-bin/linux/codex_prompts/monetary/monetary_summary_classification.sh
-bin/linux/codex_prompts/monetary/money_timestamps_incremental.sh
+bin/linux/codex_prompts/run/summaries/stream_summary_codex.sh
+bin/linux/codex_prompts/run/overall_themes/overall_channel_summary.sh
+bin/linux/codex_prompts/run/monetary/monetary_summary_classification.sh
+bin/linux/codex_prompts/run/monetary/money_timestamps_incremental.sh
 bin/linux/codex_prompts/personality/personality_open_coding.sh
 bin/linux/codex_prompts/personality/personality_unique_features.sh
 bin/linux/codex_prompts/personality/personality_qualitative_codebook.sh
 bin/linux/codex_prompts/personality/personality_profile.sh
-bin/linux/codex_prompts/shared_qualities/shared_behavior_baseline.sh
+bin/linux/codex_prompts/run/shared_qualities/shared_behavior_baseline.sh
 ```
 
 `personality_open_coding.sh` was changed from a Python-direct runner to a Codex prompt runner so it matches the rest of the thematic workflow family.
@@ -139,9 +139,9 @@ Active thematic runners now support:
 Examples:
 
 ```bash
-bin/linux/codex_prompts/summaries/stream_summary_codex.sh --talent "Rius Isonder Ch" --limit 1
+bin/linux/codex_prompts/run/summaries/stream_summary_codex.sh --talent "Rius Isonder Ch" --limit 1
 
-bin/linux/codex_prompts/overall_themes/overall_channel_summary.sh --talent "Nova Aokami Ch"
+bin/linux/codex_prompts/run/overall_themes/overall_channel_summary.sh --talent "Nova Aokami Ch"
 
 bin/linux/codex_prompts/personality/personality_open_coding.sh --talent "Leia Memoria【Variance Project】"
 ```
@@ -160,7 +160,7 @@ The active prompt files now document this optional `TALENT_SLUG` behavior.
 Test command:
 
 ```bash
-bin/linux/codex_prompts/summaries/stream_summary_codex.sh --talent "Rius Isonder Ch" --limit 1
+bin/linux/codex_prompts/run/summaries/stream_summary_codex.sh --talent "Rius Isonder Ch" --limit 1
 ```
 
 Result:
@@ -189,7 +189,7 @@ This confirmed that:
 Runner:
 
 ```text
-bin/linux/codex_prompts/summaries/stream_summary_codex_scheduled.sh
+bin/linux/codex_prompts/run/summaries/stream_summary_codex_scheduled.sh
 ```
 
 Behavior:
@@ -204,13 +204,13 @@ Behavior:
 Default command:
 
 ```bash
-bin/linux/codex_prompts/summaries/stream_summary_codex_scheduled.sh
+bin/linux/codex_prompts/run/summaries/stream_summary_codex_scheduled.sh
 ```
 
 Dry-run check:
 
 ```bash
-bin/linux/codex_prompts/summaries/stream_summary_codex_scheduled.sh --force --dry-run
+bin/linux/codex_prompts/run/summaries/stream_summary_codex_scheduled.sh --force --dry-run
 ```
 
 Dry-run backlog at the time of setup:
@@ -227,7 +227,7 @@ Terberri Solaris Ch 22 / 104
 Suggested cron entry:
 
 ```cron
-4 0 * * * cd /home/jonathon/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data && bin/linux/codex_prompts/summaries/stream_summary_codex_scheduled.sh
+4 0 * * * cd /home/jonathon/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data && bin/linux/codex_prompts/run/summaries/stream_summary_codex_scheduled.sh
 ```
 
 The script also has its own time-window guard, so it will exit without launching Codex outside `00:04-05:05` unless `--force` is passed.

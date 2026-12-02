@@ -2,7 +2,7 @@
 """Generate personality profile + evidence log for 4 hardcoded talents.
 
 This script follows the archived prompt spec in:
-prompts/streamer_personality/streamer_personality_profile.md
+prompts/run/streamer_personality/streamer_personality_profile.md
 """
 
 from __future__ import annotations

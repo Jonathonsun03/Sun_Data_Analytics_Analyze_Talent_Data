@@ -23,10 +23,10 @@ Why this was done:
 What changed:
 
 1. Maintained prompt folders were aligned to the shell categories:
-   - `prompts/monetary/`
+   - `prompts/run/monetary/`
    - `prompts/personality/`
-   - `prompts/shared_qualities/`
-   - `prompts/summaries/`
+   - `prompts/run/shared_qualities/`
+   - `prompts/run/summaries/`
 
 2. Maintained prompt filenames were normalized to match the shell entry points where there is a one-to-one workflow:
    - `monetary_summary_classification.sh` -> `monetary_summary_classification.md`

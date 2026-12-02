@@ -25,7 +25,7 @@ For each row being coded, the current row is the target. Prior rows may be provi
 Codebook selection:
 The pipeline should support a codebook selector such as `current`, `latest_snapshot`, or a specific snapshot slug/path.
 
-/home/jonathon/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data/prompts/qualitative_coding/monetary_conversation/qualitative_coding_pipeline.md
+/home/jonathon/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data/prompts/run/qualitative_coding/monetary_conversation/qualitative_coding_pipeline.md
 
 LLM CODING PROMPT TEMPLATE:
-/home/jonathon/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data/prompts/qualitative_coding/monetary_conversation/qualitative_coding_prompt.md
+/home/jonathon/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data/prompts/run/qualitative_coding/monetary_conversation/qualitative_coding_prompt.md

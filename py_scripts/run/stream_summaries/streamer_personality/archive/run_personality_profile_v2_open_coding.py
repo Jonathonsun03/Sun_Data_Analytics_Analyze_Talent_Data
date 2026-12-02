@@ -2,7 +2,7 @@
 """Open-coding personality profiling (v2) for four hardcoded talents.
 
 Spec source of truth:
-prompts/streamer_personality/archive/profile_v2_open_coding.md
+prompts/run/streamer_personality/archive/profile_v2_open_coding.md
 """
 
 from __future__ import annotations
