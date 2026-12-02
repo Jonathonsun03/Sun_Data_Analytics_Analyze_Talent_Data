@@ -17,7 +17,10 @@
 
 ## Data locations
 - Read raw and intermediate data from `/mnt/datalake/`.
-- Write non-code outputs, reports, and rendered artifacts to `/mnt/datalake/`.
+- Write non-code outputs, reports, and rendered artifacts to the configured DataLake.
+- Resolve the configured talent DataLake root with the existing language-specific path helper; the local, untracked `.env` may set `TALENT_DATA_ROOT` (or `TALENT_DATALAKE_ROOT`) for this machine. Do not hard-code a host mount path in a script.
+- Keep raw source files under the configured `Talent_data` root read-only. Write derived shared outputs under its sibling `Processed/` tree, organized by workflow. Store CT 106 qualitative model artifacts in its dedicated `Models/qualitative-codes/` trees as described below. Write run logs under the existing DataLake `Logs/` or `Processed/Logs/` convention used by that workflow. Do not write generated CSVs or logs to `notes/`, `prompts/`, or the repository root.
+- Use a specific output path override only when the caller explicitly supplies one. Preserve canonical database and publisher paths for workflows that already define them; do not create a parallel file as authoritative state.
 
 ## Canonical qualitative lakehouse
 - The unified talent DuckDB is resolved with `talent_lakehouse_db_path()` from `r_scripts/lib/duckdb/db_connect.R`. Do not hard-code a container-specific DuckDB path.

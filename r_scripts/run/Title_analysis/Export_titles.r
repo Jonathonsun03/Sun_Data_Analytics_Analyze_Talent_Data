@@ -15,8 +15,6 @@ arg_value <- function(flag, default = NULL) {
   args[[pos]]
 }
 
-out_csv <- arg_value("--out", here("notes", "titles.csv"))
-
 source("r_scripts/lib/utils/staging_root.R")
 list.files(here("r_scripts", "lib", "utils"), full.names = TRUE) %>%
   walk(source)
@@ -25,6 +23,11 @@ list.files(here("r_scripts", "lib", "import_data"), pattern = "[rR]$", full.name
 source(here::here("r_scripts", "lib", "clean_data", "CleanData.R"))
 
 root <- get_datalake_root()
+analytics_root <- dirname(sub("/+$", "", root))
+out_csv <- arg_value(
+  "--out",
+  file.path(analytics_root, "Processed", "Titles", "raw_title_export.csv")
+)
 talent_root <- select_talent("all", root = root)
 
 titles <- lapply(talent_root, function(talent_path) {
@@ -42,5 +45,6 @@ titles <- lapply(talent_root, function(talent_path) {
   distinct(talent, `Video ID`, Title, `Content Type`, `Published At`) %>%
   mutate(talent = clean_talent_name(talent, underscores = TRUE))
 
+dir.create(dirname(out_csv), recursive = TRUE, showWarnings = FALSE)
 write.csv(titles, out_csv, row.names = FALSE, quote = TRUE, fileEncoding = "UTF-8")
 cat("Exported", nrow(titles), "title rows to", normalizePath(out_csv, winslash = "/", mustWork = FALSE), "\n")

@@ -2,7 +2,7 @@
 
 Date: 2026-05-07
 
-Source reviewed: `notes/research_notes/lifestyle_fix/lifestyle.csv`
+Source reviewed: historical `Processed/Title_classification/review/lifestyle_review_v6_2026-05-07.csv` snapshot in the shared DataLake.
 
 ## Summary
 

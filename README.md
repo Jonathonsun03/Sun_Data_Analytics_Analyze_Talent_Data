@@ -37,6 +37,11 @@ Core design rules:
   artifacts, not parallel application state.
 - Raw DataLake data is read-only. Transformations write derived data to
   processed, staging, or output locations.
+- The untracked local `.env` configures the talent DataLake root with
+  `TALENT_DATA_ROOT` or `TALENT_DATALAKE_ROOT`; workflow path helpers load it.
+  Derived shared files go under the sibling `Processed/` tree, grouped by
+  workflow. For example, the title export defaults to
+  `Processed/Titles/raw_title_export.csv` when a raw-title CSV is explicitly needed.
 - Reusable R code belongs in `r_scripts/lib/`; R entrypoints belong in
   `r_scripts/run/`.
 - Reusable Python code belongs in `py_scripts/lib/`; Python entrypoints belong
@@ -154,6 +159,10 @@ no separate top-level classification code repository or file-based production
 state.
 
 ### Maintained components
+
+The [title workflow guide](r_scripts/run/title_classification/README.md)
+explains the full catalog, pending selection, exploratory analysis, and export
+boundaries.
 
 | Component | Location |
 | --- | --- |

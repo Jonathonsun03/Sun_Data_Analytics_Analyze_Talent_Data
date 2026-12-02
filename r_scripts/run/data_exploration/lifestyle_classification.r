@@ -23,8 +23,10 @@ df %>%
 filter(topic == "lifestyle") %>%
 View()
 
+review_dir <- file.path(dirname(dirname(path)), "review")
+dir.create(review_dir, recursive = TRUE, showWarnings = FALSE)
 write.csv(
   df %>% filter(topic == "lifestyle"),
-  file = "/home/jonathon/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data/notes/research_notes/lifestyle_fix/lifestyle.csv",
+  file = file.path(review_dir, "lifestyle_review_current.csv"),
   row.names = FALSE
 )
