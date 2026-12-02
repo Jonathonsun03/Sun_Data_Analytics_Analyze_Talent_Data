@@ -1,0 +1,198 @@
+---
+title: "Pre-modeling checks for qualitative codes"
+subtitle: "Prepare a frozen whole-stream study before fine-tuning"
+format:
+  html:
+    toc: true
+    embed-resources: true
+---
+
+Start here when preparing a study for a published qualitative code. The goal
+is to verify that the archived decisions and inputs can support a reproducible
+model comparison. The output is a study ID, a checksum, and a readiness summary
+that the construct's training notebook can reference.
+
+This notebook renders for reading. Run the displayed commands deliberately
+from the analytics repository. CP13 is the working example. The read-only
+audit below accepts any construct with a compatible frozen study. The current
+preparation and launch commands are CP13-specific.
+
+## Define the study
+
+Fill in the planned inputs before preparing data. Start with the published
+codebook and the original requests. Check that the archived definition matches
+the published version and that each eligible target can be linked to its
+archived label, exact text, and saved context.
+
+| Record for each construct | CP13 example |
+| --- | --- |
+| Published code and codebook | `CP13`, Affectionate Appraisal and Thanks, `chat_monetary_growth_v1`. The frozen rubric records the version and checksum. |
+| Dataset and archival provenance | `chat_monetary_growth_variance_30_video`. The three exact source run IDs are in `study.json`. |
+| Eligible targets and labels | Chat messages with a successful archived coding response, no review flag, and a binary code value. A positive is 1 and a negative is 0. |
+| Input and context policy | Exact archived target text, plus up to four preceding chat or subtitle rows in chronological order from the same stream. |
+| Split policy and seed | Group by `video_id`. Seed 13 and six training, two validation, and two test streams per talent. |
+| Study and model folder | `cp13-v1`, `affectionate-appraisal-and-thanks`. |
+
+The target source, context window, split sizes, and seed in the example are
+CP13 study choices. For a different construct, choose them from its rubric,
+archive, and available streams. Keep the original coded decisions as the
+reproduction reference. Human intercoder agreement is a separate phase.
+
+## Freeze the inputs and splits
+
+Keep a whole stream in one partition so related messages and their context
+stay together. Fit on training streams, choose settings on validation
+streams, and hold the test streams for the planned comparison. Check the
+positive and negative counts before committing to the split. A split with
+very few positives can make agreement estimates unstable even when it
+contains many rows.
+
+The CP13 preparation command below is shown for provenance. The completed
+`cp13-v1` study already exists. Read it in the next section. The preparation
+script refuses to overwrite completed studies.
+
+```bash
+.venv/bin/python py_scripts/run/model_training/cp13.py --study cp13-v1 prepare --seed 13
+```
+
+The maintained preparation code reads the published rubric and labels,
+recovers the original request inputs, splits by stream, and removes duplicate
+target-plus-context inputs from earlier partitions when they also occur
+in later ones. The frozen study lives in the configured DataLake.
+[CP13 preparation code](cp_13/cp13.qmd#cp13-study-code)
+
+## Audit a frozen study
+
+This read-only script checks the expected construct and eligibility settings,
+verifies the row assignments against the stream manifest, and prints the
+stream and label counts by talent and split. It also reports repeated text
+across splits. Repeated target-only text merits inspection when comparing a
+target-only model. Short chat messages may recur naturally.
+
+Change the four arguments to audit a compatible frozen study for another
+construct. Use a comma-separated list if more than one target source is
+eligible. The script prints aggregate counts and provenance.
+
+```bash
+.venv/bin/python - cp13-v1 CP13 chat 4 <<'PY'
+import json
+import sys
+from collections import Counter, defaultdict
+
+from py_scripts.lib.model_training.nlp_remote import study_fingerprint
+from py_scripts.lib.model_training.study import study_path
+
+study_id, expected_code, source_list, max_context_rows = sys.argv[1:]
+eligible_sources = set(source_list.split(","))
+max_context_rows = int(max_context_rows)
+splits = {"train", "validation", "test"}
+study = study_path(study_id)
+manifest = json.loads((study / "study.json").read_text(encoding="utf-8"))
+
+if manifest["code_id"] != expected_code:
+    raise ValueError(f"Expected {expected_code}, found {manifest['code_id']}")
+
+assignments = {}
+stream_counts = Counter()
+for stream in manifest["video_split"]:
+    video, talent, split = stream["video_id"], stream["talent_code"], stream["split"]
+    if video in assignments or split not in splits:
+        raise ValueError("The stream manifest contains a duplicate or invalid assignment")
+    assignments[video] = (talent, split)
+    stream_counts[talent, split] += 1
+
+row_ids = set()
+observed_streams = set()
+label_counts = Counter()
+input_splits = defaultdict(set)
+target_splits = defaultdict(set)
+with (study / "private/examples.jsonl").open(encoding="utf-8") as examples:
+    for line in examples:
+        row = json.loads(line)
+        item, video = row["item_id"], row["video_id"]
+        talent, split, label = row["talent_code"], row["split"], row["archived_label"]
+        target, context = row["target"], row["context"]
+        if item in row_ids or assignments.get(video) != (talent, split):
+            raise ValueError("Duplicate row ID or a row outside its assigned stream split")
+        if target["source"].strip().lower() not in eligible_sources or label not in (0, 1):
+            raise ValueError("Unexpected target source or nonbinary label")
+        expected_positions = list(range(target["row_number"] - len(context), target["row_number"]))
+        if len(context) > max_context_rows or [part["row_number"] for part in context] != expected_positions:
+            raise ValueError("Archived context is too long or out of order")
+        row_ids.add(item)
+        observed_streams.add(video)
+        label_counts[talent, split, label] += 1
+        context_text = "\n".join(f"{part['source']}: {part['text']}" for part in context)
+        input_splits[target["text"], context_text].add(split)
+        target_splits[target["text"]].add(split)
+
+observed_classes = {(split, label) for _, split, label in label_counts}
+required_classes = {(split, label) for split in splits for label in (0, 1)}
+if observed_classes != required_classes:
+    raise ValueError("Each split needs both archived label classes")
+
+print("Study:", study_id, "SHA-256:", study_fingerprint(study))
+print("Codebook:", manifest["codebook_id"], manifest["rubric"]["version"], manifest["rubric"]["checksum"])
+print("Source runs:", ", ".join(manifest["source_pipeline_runs"]))
+for (talent, split), n_streams in sorted(stream_counts.items()):
+    print(talent, split, "streams:", n_streams,
+          "positives:", label_counts[talent, split, 1], "negatives:", label_counts[talent, split, 0])
+print("Assigned streams with no remaining rows:", len(assignments.keys() - observed_streams))
+print("Distinct target-plus-context inputs shared across splits:", sum(len(s) > 1 for s in input_splits.values()))
+print("Distinct target texts shared across splits:", sum(len(s) > 1 for s in target_splits.values()))
+PY
+```
+
+Stop and inspect any failed check before training. The read-only audit of
+the frozen CP13 study returned these totals.
+
+| Split | Streams | Archived positives | Archived negatives |
+| --- | ---: | ---: | ---: |
+| Training | 18 | 3,477 | 21,586 |
+| Validation | 6 | 931 | 6,008 |
+| Test | 6 | 1,019 | 6,425 |
+
+The freeze removed seven duplicate inputs from training. The audit found
+zero identical target-plus-context inputs across splits and 709 distinct
+target texts shared across splits. Keep that overlap in mind when interpreting
+the target-only comparison. The verified study SHA-256 is
+
+```text
+598349827bcfa0e70933bffe265c29fe1549105d1ec0b679389e0fdcd50ed58f
+```
+
+[CP13 split decisions and recorded counts](cp_13/cp13.qmd#cp13-study-code)
+
+## Verify the training environment
+
+Reuse the recorded storage and CUDA audit for the same Proxmox NLP setup.
+Use the live preflight to verify a new study import or diagnose a change.
+For CP13, this command reports the host and container, model paths, study
+fingerprint, and CUDA visibility without starting training.
+[Proxmox NLP capability audit](../../lib/model_training/README.md#proxmox-nlp-capability-audit)
+
+```bash
+.venv/bin/python py_scripts/run/model_training/cp13.py --study cp13-v1 check-nlp
+```
+
+For ModernBERT, confirm the host is `pve-nlp`, the container is CT 106
+(`llm-inference-new`), the fingerprint matches the analytics copy, and CUDA
+is available. The training launcher verifies live prerequisites on dispatch.
+Reuse CP13's completed batch-size-1 small training test for the verified
+setup. Repeat a targeted test on CT 106 when a change in runtime, checkpoint,
+input length, or batch size affects the earlier verification. Its result
+establishes that the pipeline runs under those settings.
+[CP13 preflight and small training test](cp_13/cp13.qmd#cp13-small-training-test)
+
+## Hand off to the construct notebook
+
+Record the study ID and SHA-256, codebook version and checksum, source runs,
+stream and label counts, context policy, any overlap findings, and applicable
+CT 106 verification. Use that frozen study for the construct's baseline and
+planned model comparisons.
+
+For the next code, map its study settings to the existing source filters,
+split assumptions, and artifact routing before trying to prepare or dispatch
+it. The current runner still names CP13 in those places. For an example of
+what comes after readiness, including the training commands and reasoning
+behind each comparison, continue to [the CP13 notebook](cp_13/cp13.qmd).

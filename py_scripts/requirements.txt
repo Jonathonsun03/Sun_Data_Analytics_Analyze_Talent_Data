@@ -12,3 +12,6 @@ rapidfuzz
 # Private Google Sheet permission synchronization
 google-api-python-client
 google-auth
+
+# Qualitative construct reproduction
+scikit-learn

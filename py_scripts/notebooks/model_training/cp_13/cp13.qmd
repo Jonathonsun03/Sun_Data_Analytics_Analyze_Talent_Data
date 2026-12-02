@@ -1,0 +1,1037 @@
+---
+title: "Fine-tuning ModernBERT for CP13"
+subtitle: "Affectionate Appraisal and Thanks · Chat Monetary Growth v1"
+jupyter: python3
+execute:
+  enabled: false
+format:
+  html:
+    toc: true
+    embed-resources: true
+---
+
+**Current status.** The frozen CP13 study, the historical TF-IDF benchmark,
+and the [small training test on CT106](#cp13-small-training-test) are complete.
+The two full ModernBERT runs and model selection are pending.
+
+## Follow the experiment
+
+The goal is to learn how to test one change at a time and decide what a result
+justifies. Each stage pairs the question with its script and the evidence
+used to make the decision.
+
+| Stage | Question to answer | Script to read |
+| --- | --- | --- |
+| Prepare | What is CP13, and how do we keep related messages together? | [Study selection and stream split](#cp13-study-code) |
+| Establish a baseline | How well does a simple model reproduce the archive, and where does it make mistakes? | [TF-IDF fitting and scoring](#cp13-tfidf-code) |
+| Test a change | How much did eight contrasting training examples change the result? | [Refit with and without the eight rows](#cp13-contrast-code) |
+| Verify fine-tuning | Can CT106 train, save, and reload a small ModernBERT model? | [Small training test](#cp13-small-test-code) |
+| Compare input choices | Do four preceding rows improve CP13 agreement? | [Matched ModernBERT commands](#cp13-full-run-commands) |
+
+In VS Code on `analytics_1`, open this QMD in the editor. In the Jupyter
+Interactive window, use **CP13 · Analytics Python** if it is listed. You can
+also select this repository's `.venv/bin/python` under **Python Environments**.
+Use **Run Cell** above each numbered Python chunk, in order. The Quarto,
+Python, and Jupyter extensions provide cell execution. Rendering or previewing
+the document displays the code and recorded results with execution disabled.
+[Quarto cell execution in VS Code](https://quarto.org/docs/get-started/computations/vscode#cell-execution)
+
+## What the model should reproduce
+
+CP13 comes from the published `chat_monetary_growth_v1` codebook. Its archived
+definition is:
+
+> Assign this chat code only to chat message rows. Code the row when chat offers
+> affection, gratitude, compliments, personal affirmation, or appreciative
+> appraisal directed toward the streamer or community members. Use this for
+> affection/thanks, not for outcome-based support or workload reassurance.
+
+The model returns one binary CP13 decision per eligible chat message. For this
+phase, the archived labels are the reference. Cohen’s κ measures how closely
+the model reproduces those decisions after accounting for expected agreement.
+
+## Decision 1 · Compare models on the same whole streams
+
+The [pre-modeling notebook](../pre_modeling.qmd) describes the readiness
+checks shared across constructs. The CP13 inputs and decisions are recorded
+here so this walkthrough can also be read on its own.
+
+**Decision.** Freeze the `cp13-v1` study and keep each `video_id` entirely in one
+split. Use the same eligible held-out rows for every benchmark.
+
+**Why.** Adjacent chat messages share conversational context. A message-level
+split could put almost the same exchange in training and testing. The study
+uses the `chat_monetary_growth_variance_30_video` dataset, with successful binary
+archived decisions and rows without review flags. It preserves the exact target,
+saved context, and source row IDs. Exact copies of model inputs are removed from
+earlier splits when they also appear in a later split.
+[Grouped evaluation guidance](https://scikit-learn.org/stable/modules/cross_validation.html#cross-validation-iterators-for-grouped-data)
+
+| Split | Streams | Eligible chat targets | Use |
+| --- | ---: | ---: | --- |
+| Training | 18 | 25,063 | Fit the model |
+| Validation | 6 | 6,939 | Choose training settings, checkpoint, and cutoff |
+| Test | 6 | 7,444 | Report agreement with the archive |
+
+The 30 streams cover Avaritia, Katya, and Leia, with a 6/2/2 stream split for
+each talent. The seed is `13`. The frozen `study.json` records the exact
+assignments and archived runs. The codebook checksum is
+`c658303a79726564f0bfa563c2d3e2605ef551930958ea21b58b1d4efe96a25b`.
+
+The preparation removed seven duplicate inputs from training. It also
+matched 622 snapshot rows that differed from the saved requests only in
+CSV quote escaping. The study uses the exact target text and context from
+the original requests and retains the archived decisions.
+
+[Study selection and split code](#cp13-study-code).
+
+**Read the split as three jobs.** Training examples teach the model.
+Validation examples help choose settings and a probability cutoff. Test
+examples measure the result after those choices are fixed. The preparation
+script groups by video because a random split of individual messages could
+show the model part of a test conversation during training.
+
+## Decision 2 · Use tuned TF-IDF as the historical benchmark
+
+**Tested.** We compared TF-IDF logistic regression with a tuned version that
+searched context weights and regularization on validation streams. The
+validation search selected light context weighting and `C = 3.0` for the tuned
+run. Both models ran on the analytics CPU.
+
+| Historical run | Cutoff | Test κ | False positives | Missed positives |
+| --- | ---: | ---: | ---: | ---: |
+| `tfidf` | 0.26 | 0.56127 | 374 | 392 |
+| `tfidf-tuned` | 0.34 | 0.57803 | 264 | 428 |
+
+**Decision.** Use **0.57803** as the historical κ benchmark for ModernBERT. The
+tuned run had higher held-out agreement and 110 fewer false positives. It also
+missed 36 more archived positives. That tradeoff is why we'll retain the error
+counts alongside κ.
+
+[Historical TF-IDF fitting and scoring code](#cp13-tfidf-code).
+
+### Worked example · Explain what changed
+
+A false positive is a message the model labeled CP13 that the archive
+labeled negative. A missed positive is an archived CP13 message that the
+model labeled negative. Compute precision and recall from the saved
+confusion counts:
+
+```python
+for run, tp, fp, fn in [
+    ("tfidf", 627, 374, 392),
+    ("tfidf-tuned", 591, 264, 428),
+]:
+    precision = tp / (tp + fp)
+    recall = tp / (tp + fn)
+    f1 = 2 * precision * recall / (precision + recall)
+    print(f"{run:12s} precision={precision:.3f} recall={recall:.3f} F1={f1:.3f}")
+```
+
+Precision rose from 0.626 to 0.691. Recall fell from 0.615 to 0.580. The
+gain in κ describes better overall agreement with the archive. The error
+counts tell us the tradeoff. If missing a CP13 example matters more to the
+analysis, that tradeoff should be part of the model decision.
+
+## Decision 3 · Test whether ModernBERT benefits from context
+
+**Tested so far.** The four contrast pairs below were already in the TF-IDF
+training data. We refit the tuned configuration with and without them at the
+same cutoff of 0.34. Including the eight rows raised test κ from **0.57554** to
+**0.57803** and changed **11 of 7,444** decisions.
+
+::: {.callout-note collapse="true"}
+## Archived examples that explain the boundary
+
+| CP13 = 1 | CP13 = 0 | What separates the examples |
+| --- | --- | --- |
+| “cute” during comments on Ava’s outfit | “cute” after discussion of Slay the Spire plushies | The same word refers to the streamer’s outfit in one exchange and the plushies in the other. |
+| “KATYA WE LOVE YOU!” | “te quiero is I love you” | The first expresses affection. The second translates a phrase. |
+| “Thanks for the collab, girls!” | “Thanks to the internet, I now believe ignorance really is bliss” | The first thanks the streamers. The second attributes an opinion to the internet. |
+| “congrats” after a discussion of earning a spot | “Congrats you are on a list now... another list” | The first reads as sincere congratulations. The second uses congratulations to set up a joke. |
+:::
+
+**Decision.** Test ModernBERT with and without the preceding conversation
+before collecting more contrast examples. The examples illustrate why the
+referent matters. The small TF-IDF gain gives us little evidence that adding
+a few more examples will resolve that boundary.
+
+[Eight-row comparison code](#cp13-contrast-code).
+
+**What this test isolates.** Both fits used the same model settings, cutoff,
+and test rows. Removing the eight examples was the only change. That lets
+us attribute the measured difference to those examples on this study.
+
+### Why start with ModernBERT-base?
+
+CP13 is a binary classification task, and some errors depend on who or what
+a message refers to. For example, “cute” can appraise the streamer or describe
+a plushie. ModernBERT is a pretrained bidirectional encoder that can read the
+target and its preceding rows together. Fine-tuning updates the encoder and
+the classification head using the archived CP13 labels, so the model can
+learn which relationships matter for this code. The four-row comparison
+tests whether those extra cues improve agreement on unseen streams.
+[ModernBERT paper](https://arxiv.org/abs/2412.13663)
+
+ModernBERT-base was a practical first candidate because CT106 already had a
+pinned checkpoint and had verified a CUDA forward and backward pass. The
+[small training test](#cp13-small-training-test) later confirmed that CT106
+could train, save, and reload it at batch size 1. These checks establish a
+working starting point. Held-out CP13 agreement is still pending.
+
+DeBERTa-v3-base could answer a later question about whether changing the
+encoder improves agreement. Frozen MiniLM embeddings with logistic regression
+could test whether a lighter approach is sufficient. Both remain untested on
+CP13. Starting with one encoder keeps the immediate comparison focused on the
+four preceding rows, with tuned TF-IDF as the existing benchmark.
+[DeBERTa-v3-base model card](https://huggingface.co/microsoft/deberta-v3-base)
+· [MiniLM model card](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2)
+
+## Open question · Does ModernBERT reproduce the archived CP13 labels better when it sees the four preceding rows?
+
+**Purpose of the comparison.** Test which input works better for training
+ModernBERT to reproduce the archived CP13 labels. Train one model on the
+target message alone and one on the target plus preceding rows, then score
+both on the same held-out messages.
+
+| Planned run | Input | Held-out Cohen’s κ |
+| --- | --- | ---: |
+| `modernbert-base-target-only-001` | Target chat message | Pending |
+| `modernbert-base-prior4-001` | Target chat message and up to four preceding chat or subtitle rows from the same stream | Pending |
+
+**Change one thing.** Give one run the preceding rows. Keep the base revision,
+frozen labels and splits, seed, and training settings fixed. The four-row
+window matches the original coding requests. Process rows in chronological
+order, mark chat and subtitle sources, and carry the window across batch
+boundaries within the stream.
+
+Once both runs are complete, record **κ with context minus κ without context**
+on the same held-out rows. Compare false positives and missed positives by
+stream and talent to explain the result and justify which input to use.
+Use validation errors to decide which kinds of contrasts need more examples.
+
+### CT106 setup and small training test {#cp13-small-training-test}
+
+**Preflight passed on December 2, 2026.** The active CP13 worker is installed
+at `/opt/sun-data-analytics-cp13-11aa5c6f042e` in CT106. It reads a restricted copy of
+`study.json`, `private/examples.jsonl`, and `private/human_reference.csv` at
+`/mnt/cp13-studies/model_training/cp13-v1` through a verified read-only mount.
+The worker matched the analytics study SHA-256
+`598349827bcfa0e70933bffe265c29fe1549105d1ec0b679389e0fdcd50ed58f` and
+reported CUDA on the GTX 1080. The importer preserves the existing snapshot
+by refusing overwrites.
+
+#### 1. Set up the notebook and check CT106
+
+Run this chunk first. It sets up the CP13 command and checks the live worker.
+
+```{python}
+import json
+import subprocess
+from pathlib import Path
+
+runner = Path("py_scripts/run/model_training/cp13.py")
+cwd = Path.cwd()
+repo = next((path for path in (cwd, *cwd.parents) if (path / runner).is_file()), None)
+if repo is None:
+    raise RuntimeError("Open the analytics repository as the VS Code workspace.")
+
+python = repo / ".venv/bin/python"
+study_id = "cp13-v1"
+cp13_command = [str(python), str(runner), "--study", study_id]
+
+def run_cp13(*args, read_json=False):
+    command = [*cp13_command, *args]
+    if read_json:
+        result = subprocess.run(command, cwd=repo, check=True, text=True, stdout=subprocess.PIPE)
+        return json.loads(result.stdout)
+    with subprocess.Popen(
+        command, cwd=repo, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    ) as process:
+        for line in process.stdout:
+            print(line, end="", flush=True)
+        if process.wait():
+            raise subprocess.CalledProcessError(process.returncode, command)
+
+preflight = run_cp13("check-nlp", read_json=True)
+print(json.dumps(preflight, indent=2))
+if not preflight["cuda"]:
+    raise RuntimeError("CT106 CUDA is unavailable. Stop before running the training chunks.")
+```
+
+The preflight checks the host and container identities, the frozen study
+fingerprint, the presence of the cache mount, and CUDA visibility.
+
+**Small training test passed on December 2, 2026.** The completed run is
+`modernbert-base-prior4-small-test-001`. This is the command used from
+analytics to run it on CT106 with the pinned ModernBERT checkpoint.
+
+```bash
+cd ~/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data &&
+  cp13_checkpoint=/mnt/model-cache/nlp-inference/Models/qualitative-codes/base-checkpoints/modernbert-base/8949b909ec900327062f0ebf497f51aef5e6f0c8 &&
+  .venv/bin/python py_scripts/run/model_training/cp13.py --study cp13-v1 small-training-test \
+    --checkpoint "$cp13_checkpoint" \
+    --model-run modernbert-base-prior4-small-test-001
+```
+
+| Recorded result | Value |
+| --- | --- |
+| Inputs and training | Target plus up to four preceding rows, one epoch, batch size 1 |
+| Training and validation rows | 16 training, 8 validation |
+| Validation cutoff | 0.47 |
+| Validation agreement | κ = 0.50, 6 of 8 decisions matched |
+| TP / TN / FP / FN | 3 / 3 / 1 / 1 |
+| Reload check | Passed. Maximum probability difference was 0.0 |
+| Peak CUDA memory allocated during training | 3,110,829,568 bytes (2.90 GiB) |
+
+**Decision.** The run established that the CT106 worker can train, save,
+reload, and reproduce predictions at batch size 1. The cutoff and κ are
+from eight validation rows in a deliberately small test. Each full run
+will select its own cutoff on the frozen validation split and be judged
+on the held-out streams.
+
+The run printed warnings about optional TorchAO extension libraries and
+PyTorch enum deprecations, then completed successfully. The base checkpoint
+load report showed a new classification head and an unused decoder bias.
+The saved classifier then reloaded and returned the same predictions.
+
+[Training, validation sampling, and reload code](#cp13-small-test-code).
+The runner stores the manifest and metrics under the construct's
+`experiments/modernbert-base-prior4-small-test-001/` directory in the CT106
+service tree. The fitted weights live under the matching dedicated NLP
+model-cache directory. This command reads the completed run's saved result:
+
+```bash
+.venv/bin/python py_scripts/run/model_training/cp13.py --study cp13-v1 results \
+  --model-run modernbert-base-prior4-small-test-001
+```
+
+### Run the two full ModernBERT tests {#cp13-full-run-commands}
+
+After the preflight passes, run the next two chunks one at a time. Wait for
+the target-only run to succeed before starting the prior-four run. Both use
+the same pinned checkpoint, one epoch, and the verified batch size of 1.
+
+#### 2. Train on the target message alone
+
+```{python}
+checkpoint = (
+    "/mnt/model-cache/nlp-inference/Models/qualitative-codes/"
+    "base-checkpoints/modernbert-base/8949b909ec900327062f0ebf497f51aef5e6f0c8"
+)
+training_args = ("--checkpoint", checkpoint, "--batch-size", "1", "--epochs", "1")
+run_ids = {
+    "target-only": "modernbert-base-target-only-001",
+    "prior4": "modernbert-base-prior4-001",
+}
+
+run_cp13("train", *training_args, "--context", "target-only", "--model-run", run_ids["target-only"])
+```
+
+#### 3. Train on the target and up to four preceding rows
+
+```{python}
+run_cp13("train", *training_args, "--context", "prior4", "--model-run", run_ids["prior4"])
+```
+
+#### 4. Read and compare the saved results
+
+After both runs finish, this chunk reads the saved aggregate results from
+CT106 and calculates the difference on the frozen test split.
+
+```{python}
+results = {
+    mode: run_cp13("results", "--model-run", run_id, read_json=True)["test"]
+    for mode, run_id in run_ids.items()
+}
+
+def comparison(target, context):
+    assert target["n"] == context["n"]
+    return {
+        "delta_kappa": context["kappa"] - target["kappa"],
+        "delta_false_positives": context["fp"] - target["fp"],
+        "delta_missed_positives": context["fn"] - target["fn"],
+    }
+
+target = results["target-only"]
+context = results["prior4"]
+print("Overall:", comparison(target["overall"], context["overall"]))
+for talent, metrics in target["by_talent"].items():
+    print(talent, comparison(metrics, context["by_talent"][talent]))
+```
+
+## Remaining decision · Choose the ModernBERT input
+
+Run the matched target-only and prior-four variants when CT106 is available.
+Choose each checkpoint and cutoff on validation streams before scoring the
+same held-out rows. Review κ, precision, recall, F1, positive counts, and
+errors by stream and talent. Record which input was selected and why, then
+package the selected model and tokenizer with its input format, label mapping,
+cutoff, held-out results, and source run ID.
+[Threshold tuning guidance](https://scikit-learn.org/stable/modules/classification_threshold.html)
+
+## Code behind the completed work {#cp13-code-record}
+
+The commands and Python below are included for audit. Rendering displays
+these listings without running them.
+
+### Code behind the frozen study and split {#cp13-study-code}
+
+The original preparation used seed 13. This is the entry point that created
+the frozen study. The existing `cp13-v1` snapshot is the reference for the
+comparisons.
+
+```bash
+.venv/bin/python py_scripts/run/model_training/cp13.py --study cp13-v1 prepare --seed 13
+```
+
+The runner uses the following code to select the archived labels, recover the
+input from the original request, and assign and deduplicate whole-stream
+splits. The launch command above supplies the configured paths and writes the
+frozen files.
+
+```python
+import json
+import random
+from collections import defaultdict
+
+import pandas as pd
+
+from py_scripts.lib.model_training.source import (
+    CODE, CODEBOOK, DATASET, RUNS, TALENTS, require_study_allowed,
+)
+from py_scripts.lib.qualitative_coding.text import squish
+from py_scripts.lib.utils.paths import qualitative_batch_runs_root, unified_database_path
+
+def published_reference():
+    import duckdb
+
+    with duckdb.connect(str(unified_database_path()), read_only=True) as con:
+        require_study_allowed()
+        result = con.execute(
+            """
+            SELECT code_name, definition, codebook_version, codebook_checksum
+            FROM qualitative.codebooks
+            WHERE codebook_id = ? AND code_id = ?
+            """,
+            [CODEBOOK, CODE],
+        ).fetchone()
+        if not result or not result[1]:
+            raise ValueError(f"Missing published definition for {CODEBOOK}/{CODE}")
+        rubric = dict(zip(("name", "definition", "version", "checksum"), result))
+        rows = con.execute(
+            """
+            SELECT t.transcript_line_id AS item_id, t.talent_code, t.video_id,
+                   t.line_number, t.text AS snapshot_text, t.text_sha256,
+                   t.legacy_row_id, c.request_custom_id, c.pipeline_run_id,
+                   c.code_values[?]::INTEGER AS archived_label
+            FROM qualitative.transcripts t
+            JOIN qualitative.coding c USING (transcript_line_id)
+            WHERE t.dataset_id = ? AND c.codebook_id = ?
+              AND c.pipeline_run_id IN (SELECT unnest(?))
+              AND t.source = 'chat' AND c.response_status = 'coded'
+              AND c.needs_review IS FALSE AND c.code_values[?] IS NOT NULL
+            ORDER BY t.talent_code, t.video_id, t.line_number, t.transcript_line_id
+            """,
+            [CODE, DATASET, CODEBOOK, list(RUNS), CODE],
+        ).df()
+    if rows["item_id"].duplicated().any() or set(rows["talent_code"]) != set(TALENTS):
+        raise ValueError("Expected one archived CP13 decision per eligible row across all three talents")
+    return rubric, rows
+
+
+def read_batch_inputs(run, expected, definition):
+    run_dir = qualitative_batch_runs_root() / run
+    manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
+    if manifest["context_window_config"]["previous_rows"] != 4:
+        raise ValueError(f"Unexpected context window in {run}")
+    found = {}
+    with (run_dir / "batch_input.jsonl").open(encoding="utf-8") as batch:
+        for line in batch:
+            request = json.loads(line)
+            request_id = request["custom_id"]
+            if request_id not in expected:
+                continue
+            payload = json.loads(request["body"]["input"][1]["content"])
+            archived_definitions = [
+                code["definition"] for code in payload["codebook"] if code["code_id"] == CODE
+            ]
+            if archived_definitions != [definition]:
+                raise ValueError(f"Archived CP13 definition differs in {request_id}")
+            for target in payload["target_rows"]:
+                row_id = target["row_id"]
+                if row_id not in expected[request_id]:
+                    continue
+                key = (request_id, row_id)
+                if key in found:
+                    raise ValueError(f"Duplicate archived target {key}")
+                current = target["current_row"]
+                prior = target["previous_context_rows"]
+                if str(current["source"]).strip().lower() != "chat" or len(prior) > 4:
+                    raise ValueError(f"Unexpected target or context at {key}")
+                if target["row_number"] != current["row_number"] or any(
+                    part["row_number"] != number
+                    for number, part in enumerate(prior, target["row_number"] - len(prior))
+                ):
+                    raise ValueError(f"Unexpected context order at {key}")
+                found[key] = (current, prior)
+    if len(found) != sum(map(len, expected.values())):
+        raise ValueError(f"Could not recover every eligible archived input for {run}")
+    return found
+
+
+def attach_archived_inputs(rows, definition):
+    recovered = {}
+    for run, group in rows.groupby("pipeline_run_id", sort=True):
+        require_study_allowed()
+        expected = defaultdict(set)
+        for row in group.itertuples(index=False):
+            expected[row.request_custom_id].add(row.legacy_row_id)
+        recovered.update(read_batch_inputs(run, expected, definition))
+    targets, contexts, quote_differences = [], [], 0
+    for row in rows.itertuples(index=False):
+        current, prior = recovered[(row.request_custom_id, row.legacy_row_id)]
+        published_text = squish(row.snapshot_text)
+        archived_text = current["text"]
+        if row.line_number != current["row_number"]:
+            raise ValueError(f"Archive and published line number diverge for {row.item_id}")
+        if published_text != archived_text:
+            # Some published snapshots retain CSV-escaped quotation marks.
+            if published_text != archived_text.replace('"', '""'):
+                raise ValueError(f"Archive and published text diverge for {row.item_id}")
+            quote_differences += 1
+        targets.append(current)
+        contexts.append(prior)
+    recovered_rows = rows.drop(columns=["snapshot_text", "legacy_row_id"]).assign(
+        target=targets, context=contexts
+    )
+    return recovered_rows, quote_differences
+
+
+def video_split(rows, seed):
+    rng = random.Random(seed)
+    mapping = []
+    for talent, group in rows.groupby("talent_code", sort=True):
+        videos = sorted(group["video_id"].unique())
+        if len(videos) != 10:
+            raise ValueError(f"Expected ten eligible videos for {talent}, found {len(videos)}")
+        rng.shuffle(videos)
+        mapping.extend(
+            {"talent_code": talent, "video_id": video, "split": split}
+            for video, split in zip(videos, ["train"] * 6 + ["validation"] * 2 + ["test"] * 2)
+        )
+    if len({row["video_id"] for row in mapping}) != len(mapping):
+        raise ValueError("A video was assigned to more than one talent")
+    return mapping
+
+
+def model_text(row):
+    """Keep the archived target and context distinct in every model input."""
+    target = row.target["text"]
+    context = "\n".join(f"{part['source']}: {part['text']}" for part in row.context)
+    return target, context
+
+
+def remove_cross_split_duplicates(rows):
+    features = [model_text(row) for row in rows.itertuples(index=False)]
+    candidate = rows.assign(input_key=features)
+    test_keys = set(candidate.loc[candidate["split"] == "test", "input_key"])
+    validation_keys = set(candidate.loc[candidate["split"] == "validation", "input_key"])
+    remove = (
+        candidate["split"].eq("validation") & candidate["input_key"].isin(test_keys)
+        | candidate["split"].eq("train") & candidate["input_key"].isin(test_keys | validation_keys)
+    )
+    removed = candidate.loc[remove, "split"].value_counts().to_dict()
+    return candidate.loc[~remove].drop(columns="input_key"), removed
+
+# Inside the preparation step:
+rubric, reference = published_reference()
+split = video_split(reference, seed=13)
+rows, quote_differences = attach_archived_inputs(reference, rubric["definition"])
+rows = rows.merge(pd.DataFrame(split), on=["talent_code", "video_id"], validate="many_to_one")
+rows, removed = remove_cross_split_duplicates(rows)
+assert rows.groupby("split")["archived_label"].nunique().eq(2).all()
+counts = rows.groupby(["split", "talent_code"]).size().unstack(fill_value=0)
+print(counts)
+```
+
+### Code behind the historical TF-IDF comparison {#cp13-tfidf-code}
+
+The listing reconstructs the fit, validation search, and scoring logic for
+the two completed CPU runs. Their archived probability files and fitted
+models are under `cp13-v1/private/models/`. The CT106 launcher was added
+after these runs.
+
+```python
+import math
+
+import joblib
+import numpy as np
+import pandas as pd
+from sklearn.compose import ColumnTransformer
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import cohen_kappa_score, confusion_matrix
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import FunctionTransformer
+
+from py_scripts.lib.model_training.source import require_study_allowed
+from py_scripts.lib.model_training.study import model_text
+
+def compare(reference, decisions):
+    reference, decisions = list(reference), list(decisions)
+    if not reference or len(reference) != len(decisions):
+        raise ValueError("Expected a nonempty pair of equally sized label lists")
+    if not set(reference + decisions) <= {0, 1}:
+        raise ValueError("Expected binary decisions encoded as 0 or 1")
+    tn, fp, fn, tp = map(int, confusion_matrix(reference, decisions, labels=[0, 1]).ravel())
+    # Kappa is undefined if both raters assign the same single class to every row.
+    kappa = None if tn == len(reference) or tp == len(reference) else float(
+        cohen_kappa_score(reference, decisions, labels=[0, 1])
+    )
+    return {
+        "n": len(reference),
+        "kappa": kappa,
+        "observed_agreement": (tn + tp) / len(reference),
+        "reference_positive": tp + fn,
+        "comparison_positive": tp + fp,
+        "tn": tn, "fp": fp, "fn": fn, "tp": tp,
+    }
+
+
+def threshold_for_kappa(labels, probabilities):
+    """Choose a cutoff on validation data with deterministic tie-breaking."""
+    probabilities = list(probabilities)
+    if not all(math.isfinite(p) and 0 <= p <= 1 for p in probabilities):
+        raise ValueError("Predictions must be finite probabilities")
+    thresholds = [i / 100 for i in range(5, 100)]
+    return max(
+        thresholds,
+        key=lambda cutoff: (
+            compare(labels, (int(p >= cutoff) for p in probabilities))["kappa"],
+            -abs(cutoff - 0.5),
+            -cutoff,
+        ),
+    )
+
+
+def load_examples(study_dir):
+    rows = pd.read_json(
+        study_dir / "private" / "examples.jsonl", lines=True,
+        dtype={"item_id": str, "video_id": str, "talent_code": str},
+    )
+    text = pd.DataFrame(
+        [model_text(row) for row in rows.itertuples(index=False)],
+        columns=["target_text", "context_text"],
+        index=rows.index,
+    )
+    return rows.join(text)
+
+
+def baseline():
+    return make_pipeline(
+        ColumnTransformer([
+            ("target_words", TfidfVectorizer(
+                ngram_range=(1, 2), min_df=2, max_features=30_000
+            ), "target_text"),
+            ("target_chars", TfidfVectorizer(
+                analyzer="char", ngram_range=(2, 5), min_df=3, max_features=40_000
+            ), "target_text"),
+            ("context_words", TfidfVectorizer(
+                ngram_range=(1, 2), min_df=3, max_features=30_000
+            ), "context_text"),
+        ]),
+        LogisticRegression(solver="liblinear", max_iter=1_000),
+    )
+
+
+CONTEXT_WEIGHTS = (
+    ("target_only", 0.0, 0.0),
+    ("light_context", 0.25, 0.35),
+    ("full_context", 0.7, 0.7),
+)
+REGULARIZATION = (0.3, 1.0, 3.0)
+
+
+def make_features():
+    word = {"ngram_range": (1, 2), "token_pattern": r"(?u)\b\w+\b", "sublinear_tf": True}
+    return ColumnTransformer([
+        ("target_words", TfidfVectorizer(**word, min_df=2, max_features=40_000), "target_text"),
+        ("target_chars", TfidfVectorizer(
+            analyzer="char", ngram_range=(2, 5), sublinear_tf=True,
+            min_df=2, max_features=60_000,
+        ), "target_text"),
+        ("context", TfidfVectorizer(**word, min_df=3, max_features=25_000), "context_text"),
+        ("last_turn", TfidfVectorizer(**word, min_df=3, max_features=20_000), "last_turn_text"),
+    ])
+
+
+def with_last_turn(rows):
+    return rows.assign(
+        last_turn_text=rows["context"].map(
+            lambda parts: f"{parts[-1]['source']}: {parts[-1]['text']}" if parts else ""
+        )
+    )
+
+
+def context_scaling(features, context, last_turn):
+    scale = np.ones(features.output_indices_["last_turn"].stop)
+    weights = {"context": context, "last_turn": last_turn}
+    for key, weight in weights.items():
+        scale[features.output_indices_[key]] = weight
+    return scale, weights
+
+
+def fit_tuned_tfidf(train, validation, model_dir):
+    train, validation = with_last_turn(train), with_last_turn(validation)
+    features = make_features()
+    train_matrix = features.fit_transform(train)
+    validation_matrix = features.transform(validation)
+    truth = validation["archived_label"]
+    candidates = []
+    best_kappa = -float("inf")
+    for name, context, last_turn in CONTEXT_WEIGHTS:
+        require_study_allowed()
+        scale, weights = context_scaling(features, context, last_turn)
+        train_scaled = train_matrix.multiply(scale).tocsr()
+        validation_scaled = validation_matrix.multiply(scale).tocsr()
+        train_scaled.eliminate_zeros()
+        validation_scaled.eliminate_zeros()
+        for c_value in REGULARIZATION:
+            model = LogisticRegression(C=c_value, solver="liblinear", max_iter=1_000)
+            model.fit(train_scaled, train["archived_label"])
+            scores = model.predict_proba(validation_scaled)[:, 1]
+            cutoff = threshold_for_kappa(truth, scores)
+            kappa = compare(truth, (scores >= cutoff).astype(int))["kappa"]
+            candidate = {
+                "context_features": name, "C": c_value, "cutoff": cutoff,
+                "validation_kappa": kappa, **weights,
+            }
+            candidates.append(candidate)
+            if kappa > best_kappa:
+                best_kappa = kappa
+                best_model, best_scores, best_weights, winner = model, scores, weights, candidate
+
+    features.set_params(transformer_weights=best_weights)
+    model = make_pipeline(FunctionTransformer(with_last_turn), features, best_model)
+    joblib.dump(model, model_dir / "model.joblib")
+    return best_scores, lambda rows: model.predict_proba(rows)[:, 1], {
+        "selected": winner, "candidates": candidates,
+    }
+
+
+def score_historical_models(study_dir, fitted_dirs):
+    for destination in fitted_dirs.values():
+        if (destination / "model.joblib").exists():
+            raise FileExistsError(f"Use a fresh output directory for {destination}")
+    rows = load_examples(study_dir)
+    train, validation, test = (
+        rows.loc[rows["split"] == split]
+        for split in ("train", "validation", "test")
+    )
+
+    untuned = baseline()
+    untuned.fit(train, train["archived_label"])
+    joblib.dump(untuned, fitted_dirs["tfidf"] / "model.joblib")
+    scores = untuned.predict_proba(validation)[:, 1]
+    cutoff = threshold_for_kappa(validation["archived_label"], scores)
+    baseline_test = compare(
+        test["archived_label"], untuned.predict_proba(test)[:, 1] >= cutoff,
+    )
+
+    _, tuned_predict, selection = fit_tuned_tfidf(train, validation, fitted_dirs["tfidf-tuned"])
+    tuned_cutoff = selection["selected"]["cutoff"]
+    tuned_test = compare(test["archived_label"], tuned_predict(test) >= tuned_cutoff)
+    return baseline_test, tuned_test, selection
+```
+
+This read-only audit checks that each video belongs to a single split, prints
+the validation candidates, and recomputes κ and confusion counts from the
+saved predictions. It also verifies that both models were scored on the
+same archived targets. Run it from the analytics repository.
+
+```bash
+.venv/bin/python - <<'PY'
+import json
+
+import pandas as pd
+
+from py_scripts.lib.model_training.agreement import compare
+from py_scripts.lib.model_training.study import study_path
+
+study = study_path("cp13-v1")
+manifest = json.loads((study / "study.json").read_text())
+stream_split = pd.DataFrame(manifest["video_split"])
+assert stream_split["video_id"].is_unique
+print("Streams per talent and split:")
+print(stream_split.groupby(["talent_code", "split"]).size().unstack())
+print("Frozen split:", manifest["counts"])
+predictions = {}
+for name in ("tfidf", "tfidf-tuned"):
+    run = study / "private" / "models" / name
+    metrics = json.loads((run / "metrics.json").read_text())
+    score = pd.read_csv(run / "test_predictions.csv").set_index("item_id")
+    assert score.index.is_unique
+    assert (score["model_label"] == (score["probability"] >= metrics["threshold"])).all()
+    summary = compare(score["archived_label"], score["model_label"])
+    assert summary == metrics["test"]["overall"]
+    predictions[name] = score["archived_label"].sort_index()
+    print(name, "cutoff:", metrics["threshold"], "held-out:", summary)
+    if metrics.get("selection"):
+        print("Validation candidates:", metrics["selection"]["candidates"])
+        print("Selected:", metrics["selection"]["selected"])
+pd.testing.assert_series_equal(predictions["tfidf"], predictions["tfidf-tuned"])
+PY
+```
+
+### Code behind the eight-row comparison {#cp13-contrast-code}
+
+The two fits used the saved tuned configuration, the same cutoff of 0.34,
+and the same test rows. This is the historical refit and comparison with
+the eight archived examples identified by video and line number.
+
+```python
+import json
+
+import joblib
+from sklearn.base import clone
+
+from py_scripts.lib.model_training.agreement import compare
+from py_scripts.lib.model_training.study import study_path
+from py_scripts.lib.model_training.training import load_examples
+
+study = study_path("cp13-v1")
+tuned_dir = study / "private" / "models" / "tfidf-tuned"
+tuned_model = joblib.load(tuned_dir / "model.joblib")
+tuned_results = json.loads((tuned_dir / "metrics.json").read_text())
+cutoff = tuned_results["threshold"]
+examples = load_examples(study)
+
+contrast_rows = [
+    ("vWDHa2POUzk", 1481), ("8gkNC_HtO4k", 244),
+    ("SYVxKZK4ydY", 2618), ("SYVxKZK4ydY", 2301),
+    ("5LK8vGvsK-0", 3471), ("5LK8vGvsK-0", 2526),
+    ("uuaQdaO1_fM", 2964), ("uuaQdaO1_fM", 2998),
+]
+full_train = examples.loc[examples["split"] == "train"]
+pair_rows = full_train.set_index(["video_id", "line_number"]).loc[contrast_rows]
+assert pair_rows["archived_label"].tolist() == [1, 0] * 4
+contrast_ids = pair_rows["item_id"]
+reduced_train = full_train.loc[~full_train["item_id"].isin(contrast_ids)]
+holdout = examples.loc[examples["split"] == "test"]
+
+results, predictions = [], []
+for training_rows in (full_train, reduced_train):
+    refit = clone(tuned_model).fit(training_rows, training_rows["archived_label"])
+    decisions = refit.predict_proba(holdout)[:, 1] >= cutoff
+    predictions.append(decisions)
+    results.append(compare(holdout["archived_label"], decisions))
+
+assert results[0]["kappa"] == tuned_results["test"]["overall"]["kappa"]
+print("With eight rows:", results[0]["kappa"])
+print("Without eight rows:", results[1]["kappa"])
+print("Changed held-out decisions:", int((predictions[0] != predictions[1]).sum()))
+```
+
+### Code used for the CT106 small training test {#cp13-small-test-code}
+
+The next two listings match the CP13 worker revision `11aa5c6f042e` used by
+the completed run. They show example selection, training, validation, and
+the check that compares the saved model's predictions after reload.
+
+#### Small training test orchestration
+
+```python
+"""Exercise the CP13 ModernBERT train, save, and reload path on CT106."""
+
+import json
+
+import numpy as np
+import pandas as pd
+
+from py_scripts.lib.model_training.agreement import compare, threshold_for_kappa
+from py_scripts.lib.model_training.modernbert import fit_modernbert, load_modernbert, predict_probabilities
+from py_scripts.lib.model_training.nlp_artifacts import (
+    checkpoint_files, new_experiment, run_manifest, verify_experiment_storage,
+)
+from py_scripts.lib.model_training.nlp_remote import require_nlp_worker, reserve_nlp_machine
+from py_scripts.lib.model_training.source import require_study_allowed
+from py_scripts.lib.model_training.study import write_json
+from py_scripts.lib.model_training.training import load_examples
+
+TRAIN_PER_LABEL = 8
+VALIDATION_PER_LABEL = 4
+CONTEXT = "prior4"
+
+
+def small_test_examples(rows, split, per_label):
+    # Include both extremes of length for each label without sampling the holdout.
+    subset = rows.loc[rows["split"] == split]
+    by_length = subset.assign(
+        input_chars=subset["target_text"].str.len() + subset["context_text"].str.len()
+    ).sort_values(["input_chars", "item_id"])
+    examples = []
+    for label in (0, 1):
+        candidates = by_length.loc[by_length["archived_label"] == label]
+        if len(candidates) < per_label:
+            raise ValueError(f"Insufficient CP13 examples for label {label} in {split}")
+        short = per_label // 2
+        examples.extend([candidates.head(short), candidates.tail(per_label - short)])
+    return pd.concat(examples)
+
+
+def validate_reload(model_dir, validation, batch_size, before, cutoff):
+    model, tokenizer, device, torch = load_modernbert(model_dir)
+    scores = np.asarray(predict_probabilities(
+        model, tokenizer, validation, batch_size, device, torch, CONTEXT,
+    ))
+    diff = float(np.max(np.abs(before - scores)))
+    agrees = np.array_equal(before >= cutoff, scores >= cutoff)
+    if not agrees or not np.allclose(before, scores, rtol=0, atol=1e-6):
+        raise RuntimeError(f"Reloaded CP13 test model disagrees with its saved run (max delta {diff})")
+    return diff
+
+
+def run_small_training_test(study_dir, metadata_dir, weights_dir, *, checkpoint, batch_size):
+    require_nlp_worker()
+    verify_experiment_storage(weights_dir, checkpoint)
+    require_study_allowed()
+    if not 1 <= batch_size <= 2 * TRAIN_PER_LABEL:
+        raise ValueError("Small training test batch size must be between 1 and 16")
+
+    import torch
+
+    if not torch.cuda.is_available():
+        raise RuntimeError("The small training test requires CUDA inside CT106")
+    study = json.loads((study_dir / "study.json").read_text(encoding="utf-8"))
+    rows = load_examples(study_dir)
+    train = small_test_examples(rows, "train", TRAIN_PER_LABEL)
+    validation = small_test_examples(rows, "validation", VALIDATION_PER_LABEL)
+    with reserve_nlp_machine(), new_experiment(metadata_dir, weights_dir) as (staged, model_dir):
+        source = checkpoint_files(checkpoint)
+        torch.cuda.reset_peak_memory_stats()
+        scores, predict = fit_modernbert(
+            train, validation, model_dir, checkpoint=checkpoint, seed=study["seed"],
+            epochs=1, batch_size=batch_size, context=CONTEXT,
+        )
+        peak_memory = torch.cuda.max_memory_allocated()
+        del predict
+        before = np.asarray(scores)
+        cutoff = threshold_for_kappa(validation["archived_label"], before)
+        max_delta = validate_reload(model_dir, validation, batch_size, before, cutoff)
+        report = {
+            "experiment_type": "small_training_test",
+            "study_id": study_dir.name,
+            "backend": "modernbert",
+            "epochs": 1,
+            "batch_size": batch_size,
+            "context": CONTEXT,
+            "threshold": cutoff,
+            "selection": None,
+            "training_rows": len(train),
+            "validation": compare(validation["archived_label"], before >= cutoff),
+            "reload_verified": True,
+            "max_reload_probability_delta": max_delta,
+            "peak_training_cuda_allocated_bytes": peak_memory,
+        }
+        write_json(staged / "metrics.json", report)
+        write_json(staged / "manifest.json", run_manifest(
+            study_dir, study, metadata_dir, weights_dir, model_dir, source, report,
+        ))
+    return report
+```
+
+#### ModernBERT training and prediction
+
+```python
+"""Fine-tune a local ModernBERT snapshot as a binary CP13 classifier."""
+
+from py_scripts.lib.model_training.nlp_remote import require_nlp_worker
+from py_scripts.lib.model_training.source import require_study_allowed
+
+MAX_LENGTH = 512
+LEARNING_RATE = 2e-5
+
+
+def encode_batch(tokenizer, rows, device, context):
+    # The target is the first sequence so truncation favors keeping it intact.
+    return tokenizer(
+        rows["target_text"].tolist(),
+        rows["context_text"].tolist() if context == "prior4" else None,
+        padding=True, truncation="longest_first", max_length=MAX_LENGTH,
+        return_tensors="pt",
+    ).to(device)
+
+
+def train_epoch(model, tokenizer, optimizer, train, batch_size, device, torch, context):
+    model.train()
+    for start in range(0, len(train), batch_size):
+        if start % (100 * batch_size) == 0:
+            require_study_allowed()
+        batch = train.iloc[start:start + batch_size]
+        tokens = encode_batch(tokenizer, batch, device, context)
+        labels = torch.tensor(batch["archived_label"].tolist(), device=device)
+        optimizer.zero_grad(set_to_none=True)
+        model(**tokens, labels=labels).loss.backward()
+        optimizer.step()
+
+
+def predict_probabilities(model, tokenizer, rows, batch_size, device, torch, context):
+    model.eval()
+    scores = []
+    with torch.inference_mode():
+        for start in range(0, len(rows), batch_size):
+            if start % (100 * batch_size) == 0:
+                require_study_allowed()
+            tokens = encode_batch(tokenizer, rows.iloc[start:start + batch_size], device, context)
+            scores.extend(model(**tokens).logits.softmax(dim=-1)[:, 1].cpu().tolist())
+    return scores
+
+
+def load_modernbert(checkpoint):
+    require_nlp_worker()
+    if not checkpoint.is_dir():
+        raise ValueError("Supply a local ModernBERT checkpoint directory")
+    try:
+        import torch
+        from transformers import AutoConfig, AutoModelForSequenceClassification, AutoTokenizer
+    except ImportError as exc:
+        raise RuntimeError("ModernBERT training requires PyTorch and Transformers") from exc
+
+    if not torch.cuda.is_available():
+        raise RuntimeError("ModernBERT training requires CUDA access inside CT 106")
+    device = torch.device("cuda")
+    config = AutoConfig.from_pretrained(
+        checkpoint, num_labels=2, local_files_only=True,
+    )
+    if config.model_type != "modernbert":
+        raise ValueError("The checkpoint must use the ModernBERT architecture")
+    config.reference_compile = False
+    tokenizer = AutoTokenizer.from_pretrained(checkpoint, local_files_only=True)
+    model = AutoModelForSequenceClassification.from_pretrained(
+        checkpoint, config=config, attn_implementation="eager", local_files_only=True,
+    ).to(device)
+    return model, tokenizer, device, torch
+
+
+def fit_modernbert(train, validation, model_dir, *, checkpoint, seed, epochs, batch_size, context):
+    require_nlp_worker()
+    if epochs < 1 or batch_size < 1:
+        raise ValueError("Epochs and batch size must be positive")
+
+    from transformers import set_seed
+
+    set_seed(seed)
+    model, tokenizer, device, torch = load_modernbert(checkpoint)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=LEARNING_RATE)
+    for epoch in range(epochs):
+        shuffled = train.sample(frac=1, random_state=seed + epoch)
+        train_epoch(model, tokenizer, optimizer, shuffled, batch_size, device, torch, context)
+
+    def predict(rows):
+        return predict_probabilities(model, tokenizer, rows, batch_size, device, torch, context)
+
+    model.save_pretrained(model_dir)
+    tokenizer.save_pretrained(model_dir)
+    return predict(validation), predict
+```

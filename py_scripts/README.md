@@ -38,6 +38,8 @@ Production uses the same functions through `lib/tag_normalization.py` and
   - inspectable Python analyses and model tests
   - the tag-normalization review lives under
     `notebooks/model_tests/tag_normalization/`
+  - the [CP13 coding reproduction study](notebooks/model_training/README.md)
+    uses the runner under `run/model_training/`
 
 ## Current stream-summary runners
 

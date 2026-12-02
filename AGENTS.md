@@ -22,6 +22,24 @@
 - Keep raw source files under the configured `Talent_data` root read-only. Write derived shared outputs under its sibling `Processed/` tree, organized by workflow. Store CT 106 qualitative model artifacts in its dedicated `Models/qualitative-codes/` trees as described below. Write run logs under the existing DataLake `Logs/` or `Processed/Logs/` convention used by that workflow. Do not write generated CSVs or logs to `notes/`, `prompts/`, or the repository root.
 - Use a specific output path override only when the caller explicitly supplies one. Preserve canonical database and publisher paths for workflows that already define them; do not create a parallel file as authoritative state.
 
+## Qualitative coding models
+
+- Run qualitative model training, prediction, and model evaluation on Proxmox NLP through the authenticated `pve-nlp` node and CT 106 (`llm-inference-new`). Confirm both host identities through SSH. If the node or required mounts are unavailable, stop the run and report the blocker. Data preparation and viewing saved results may run on the analytics machine.
+- Keep CT 106 model documentation, settings, manifests, and evaluation results under `/opt/nlp-inference/Models/qualitative-codes/`. Keep weights, tokenizers, fitted vectorizers, and checkpoints in the mirrored tree under `/mnt/model-cache/nlp-inference/Models/qualitative-codes/`. Resolve these paths through configuration on CT 106. Keep frozen study data in the DataLake and reference it by identity and checksum.
+- Use one folder per qualitative code, named from its published label in lowercase kebab case. For example, use `affectionate-appraisal-and-thanks/` for CP13. The parent README indexes the codes. The construct README records the code ID, codebook ID, version and checksum, definition, inclusion and exclusion criteria, and examples. Use the versioned lakehouse codebook as the source for the rubric.
+
+```text
+Models/qualitative-codes/
+  README.md
+  <qualitative-code-name>/
+    README.md
+    experiments/<run-id>/
+    final/
+```
+
+- Store `manifest.json`, `metrics.json`, and row-level evaluation results in the experiment's documentation directory. Store fitted files under the matching cache directory's `model/` folder. Use a new run ID for each experiment and preserve completed runs. Record the base checkpoint revision or checksums, repository revision, dependency versions, seed, training settings, context format, cutoff, and exact train, validation, and test split. Record the execution node, container, and device.
+- Place the selected model in the matching `final/` cache directory and its manifest and held-out metrics in the documentation directory's `final/`. Include native model files, tokenizer or vectorizer, runtime dependencies, input and preprocessing rules, label mapping, decision cutoff, and load command. Record the selected experiment run ID and verify the bundle reproduces its predictions. Register only the selected model in the existing live model manifest when deploying it.
+
 ## Canonical qualitative lakehouse
 - The unified talent DuckDB is resolved with `talent_lakehouse_db_path()` from `r_scripts/lib/duckdb/db_connect.R`. Do not hard-code a container-specific DuckDB path.
 - Reuse the shared `qualitative` schema before proposing any new qualitative tables:
