@@ -2,6 +2,8 @@
 title: "Company Performance Dashboard"
 format:
   dashboard:
+    include-in-header:
+      - ../loading.html
     orientation: rows
 server: shiny
 execute:

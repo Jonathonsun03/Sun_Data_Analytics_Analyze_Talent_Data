@@ -2,7 +2,9 @@
 title: "Individual Video Performance"
 format:
   dashboard:
-    include-in-header: ../talent_dashboard/presentation-controls.html
+    include-in-header:
+      - ../talent_dashboard/presentation-controls.html
+      - ../loading.html
     orientation: rows
 server: shiny
 execute:
@@ -604,11 +606,13 @@ video_history_raw <- reactive({
   selected <- selected_video_row()
   req(identical(selected$video_id[[1]], input$video))
 
-  dashboard_load_individual_video_history(
-    database_path = dashboard_database_path,
-    talent_code = input$talent,
-    video_id = input$video
-  )
+  shiny::withProgress(message = "Loading video history", {
+    dashboard_load_individual_video_history(
+      database_path = dashboard_database_path,
+      talent_code = input$talent,
+      video_id = input$video
+    )
+  })
 })
 
 video_transcript <- reactive({

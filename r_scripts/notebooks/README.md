@@ -7,6 +7,16 @@ notebook sources.
 
 - `dashboards/`
   - interactive and published dashboard notebooks
+  - All six Shiny dashboards include `dashboards/loading.html` in the Quarto
+    header. Keep it with the dashboard sources when deploying. The standalone
+    Talent report has no Shiny session and does not load this include.
+    Shiny's `withProgress()` messages and details drive the page bar. The Talent
+    builder passes stage updates through its optional `on_stage` callback.
+    Card indicators follow Shiny output events inside Bootstrap cards and
+    community sections. Both wait 200 ms, and page feedback takes precedence.
+    To check a change, apply filters, open an uncached tab, then revisit it.
+    Check that results stay in place, fast updates skip the indicator and a
+    validation error remains visible after the indicator clears.
   - `dashboards/talent_dashboard/dashboard.qmd` (Shiny) and `index.qmd` (standalone)
     include `laptop-layout.html`. Above 768px wide, Overview, Creator Performance,
     Content Strategy, Publishing Schedule and Audience scroll vertically when the viewport

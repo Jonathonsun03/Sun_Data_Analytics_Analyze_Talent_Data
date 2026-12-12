@@ -1,0 +1,163 @@
+<style>
+/* Keep all feedback out of the grid so chart dimensions stay stable. */
+.sda-loading #quarto-dashboard-header { position: relative; z-index: 1020; }
+.sda-page-status {
+  position: absolute;
+  inset: 100% 0 auto;
+  pointer-events: none;
+  text-align: center;
+  color: var(--bs-body-color);
+}
+.sda-page-status::before {
+  content: "";
+  display: block;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, #3389d6, transparent)
+              0 0 / 45% 100% no-repeat, rgba(51, 137, 214, .2);
+  animation: sda-sweep 1.4s ease-in-out infinite alternate;
+}
+.sda-page-status span, .sda-card-status {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  background: var(--bs-body-bg, white);
+  border: 1px solid var(--bs-border-color, #dae1ea);
+  border-radius: 1rem;
+  box-shadow: 0 2px 8px #102f531a;
+  padding: .3rem .75rem;
+  font: 500 .82rem/1.4 var(--bs-body-font-family, sans-serif);
+}
+.sda-page-status span { margin-top: .4rem; }
+.sda-loading :where(.dashboard-presentation-container) { position: relative; }
+.sda-card-status {
+  position: absolute;
+  z-index: 3;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.sda-card-status::before {
+  content: "";
+  width: .95rem;
+  height: .95rem;
+  border: 2px solid #3389d638;
+  border-top-color: #3389d6;
+  border-radius: 50%;
+  animation: sda-spin .8s linear infinite;
+}
+.sda-loading .shiny-bound-output[data-sda-wait] { opacity: .4; }
+.sda-loading .presentation-hidden .sda-card-status,
+.sda-loading:has(.sda-page-status:not([hidden])) .sda-card-status,
+.sda-loading .shiny-notification:has(.shiny-progress-notification),
+.sda-loading :is(.card, .dashboard-presentation-container) .shiny-bound-output.recalculating::after,
+html.sda-loading.shiny-busy[data-shiny-busy-pulse]::after { display: none; }
+@keyframes sda-spin { to { transform: rotate(1turn); } }
+@keyframes sda-sweep { from { background-position: -30% 0; } to { background-position: 130% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .sda-card-status::before, .sda-page-status::before { animation: none; }
+  .sda-page-status::before { background-position: center; }
+}
+</style>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const header = document.getElementById("quarto-dashboard-header");
+  const $ = window.jQuery;
+  if (!header || !$ || !window.Shiny) return;
+
+  const delay = 200;
+  const bar = document.createElement("div");
+  bar.className = "sda-page-status";
+  bar.setAttribute("role", "status");
+  bar.hidden = true;
+  const label = document.createElement("span");
+  bar.append(label);
+  header.append(bar);
+  document.documentElement.classList.add("sda-loading");
+
+  const jobs = new Map();
+  let timer;
+  function page(message) {
+    if (!message) {
+      clearTimeout(timer);
+      timer = null;
+      bar.hidden = true;
+      label.textContent = "";
+      return;
+    }
+    label.textContent = message + "…";
+    if (bar.hidden && !timer) timer = setTimeout(() => { bar.hidden = false; }, delay);
+  }
+
+  // withProgress sends a separate ID for each operation, including nested work.
+  function progress({type, message}) {
+    if (message.style !== "notification") return;
+    if (type === "update") {
+      jobs.set(message.id, message.detail || message.message || "Loading data");
+    } else if (type === "close") {
+      jobs.delete(message.id);
+    } else return;
+    page(Array.from(jobs.values()).pop());
+  }
+
+  const pending = new Map();
+  function start(output) {
+    if (!(output instanceof Element)) return;
+    const card = output.closest(".card, .dashboard-presentation-container");
+    if (!card || pending.has(output)) return;
+    const handle = setTimeout(() => {
+      if (!output.isConnected || !output.getClientRects().length) {
+        pending.delete(output);
+        return;
+      }
+      output.dataset.sdaWait = "";
+      output.setAttribute("aria-busy", "true");
+      if (card.querySelector(":scope > .sda-card-status")) return;
+      const chip = document.createElement("span");
+      chip.className = "sda-card-status";
+      chip.setAttribute("role", "status");
+      chip.textContent = "Loading…";
+      if (output.matches(".plotly") || output.querySelector(".plotly")) {
+        chip.textContent = "Preparing chart…";
+      } else if (output.matches(".datatables") || output.querySelector("table")) {
+        chip.textContent = "Preparing table…";
+      }
+      if (card.dataset.title) chip.setAttribute("aria-label", card.dataset.title + " loading");
+      card.append(chip);
+    }, delay);
+    pending.set(output, {card, handle});
+  }
+
+  function finish(output) {
+    const job = pending.get(output);
+    if (!job) return;
+    clearTimeout(job.handle);
+    pending.delete(output);
+    if (!output.hasAttribute("data-sda-wait")) return;
+    delete output.dataset.sdaWait;
+    output.removeAttribute("aria-busy");
+    if (!job.card.querySelector("[data-sda-wait]")) {
+      job.card.querySelector(":scope > .sda-card-status")?.remove();
+    }
+  }
+
+  const events = $(document);
+  page("Loading dashboard");
+  events.on("shiny:message", event => {
+    if (event.message.progress) progress(event.message.progress);
+  });
+  // A first visit can queue multiple outputs before the server starts the first one.
+  events.on("shiny:busy", () => {
+    document.querySelectorAll(".dashboard-page.active .shiny-bound-output.recalculating")
+      .forEach(start);
+  });
+  events.on("shiny:recalculating shiny:outputinvalidated", event => start(event.target));
+  events.on("shiny:value shiny:error shiny:unbound", event => finish(event.target));
+  events.on("shiny:idle shiny:disconnected", () => {
+    jobs.clear();
+    page(null);
+    pending.forEach((_, output) => finish(output));
+  });
+});
+</script>

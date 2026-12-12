@@ -11,7 +11,8 @@ build_creator_dashboard_data <- function(
   reference_day = "Monday",
   min_topic_n = 3,
   top_n_videos = 20,
-  include_lifecycle_reports = TRUE
+  include_lifecycle_reports = TRUE,
+  on_stage = function(detail) invisible(NULL)
 ) {
   data_source <- match.arg(tolower(data_source), c("unified_db", "datalake", "staging"))
   if (identical(data_source, "unified_db")) {
@@ -30,6 +31,7 @@ build_creator_dashboard_data <- function(
     title_classifications <- load_title_classifications(talent = talent_folder)
   }
 
+  on_stage("Preparing video snapshots")
   dashboard_files <- .normalize_talent_files(talent_files)
   analytics_history <- dashboard_apply_snapshot_window(
     .get_type_data(dashboard_files, "video_analytics"),
@@ -111,6 +113,7 @@ build_creator_dashboard_data <- function(
     list()
   }
 
+  on_stage("Analyzing publishing patterns")
   weekday_summary <- dashboard_try(day_of_week_performance_prep(analytics, monetary), NULL)
   topic_weekday_summary <- purrr::map(
     content,
@@ -119,6 +122,7 @@ build_creator_dashboard_data <- function(
       NULL
     )
   )
+  on_stage("Calculating video performance over time")
   lifecycle <- dashboard_try(
     dashboard_build_lifecycle_data(
       talent_files = talent_files,
@@ -140,6 +144,7 @@ build_creator_dashboard_data <- function(
     "tags"
   }
 
+  on_stage("Preparing content and audience summaries")
   out <- list(
     overview = dashboard_build_overview(analytics, monetary, demo, talent_folder, data_source, data_root),
     monthly_performance = dashboard_try(

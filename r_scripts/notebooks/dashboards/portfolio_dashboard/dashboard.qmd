@@ -2,7 +2,9 @@
 title: "Talent Portfolio"
 format:
   dashboard:
-    include-in-header: ../talent_dashboard/presentation-controls.html
+    include-in-header:
+      - ../talent_dashboard/presentation-controls.html
+      - ../loading.html
     orientation: rows
 server: shiny
 execute:
@@ -190,7 +192,11 @@ load_selection <- function(content_only = FALSE) {
     filters$type, content_only
   )
 }
-dataset <- reactive(load_selection())
+dataset <- reactive({
+  shiny::withProgress(message = "Loading portfolio history", {
+    load_selection()
+  })
+})
 with_names <- function(rows) {
   validate(need(nrow(rows) > 0, "No snapshots match your selection."))
   dplyr::left_join(rows, talents(), by = "talent_code")

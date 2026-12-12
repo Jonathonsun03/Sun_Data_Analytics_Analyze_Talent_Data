@@ -5,6 +5,7 @@ format:
     include-in-header:
       - presentation-controls.html
       - laptop-layout.html
+      - ../loading.html
     orientation: rows
 server: shiny
 execute:
@@ -644,8 +645,7 @@ dashboard_data_reactive <- eventReactive(
     start_date <- dashboard_optional_input_date(input$snapshot_dates, 1)
     end_date <- dashboard_optional_input_date(input$snapshot_dates, 2)
 
-    withProgress(message = "Building dashboard", value = 0, {
-      incProgress(0.15, detail = "Loading unified database data")
+    withProgress(message = "Loading video analytics", {
       data <- build_creator_dashboard_data(
         talent = input$talent,
         data_source = "unified_db",
@@ -654,9 +654,10 @@ dashboard_data_reactive <- eventReactive(
         end_date = end_date,
         content_types = c("live", "video", "short"),
         reference_day = "Monday",
-        include_lifecycle_reports = FALSE
+        include_lifecycle_reports = FALSE,
+        on_stage = function(detail) shiny::setProgress(detail = detail)
       )
-      incProgress(0.85, detail = "Preparing dashboard components")
+      shiny::setProgress(detail = "Preparing dashboard views")
       data
     })
   },
