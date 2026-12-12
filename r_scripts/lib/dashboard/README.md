@@ -101,3 +101,17 @@ export DASHBOARD_DEV_EMAIL=local@example.com
 ```
 
 Production never falls back to all talents when the trusted headers are absent.
+
+## Client portfolio
+
+The [portfolio dashboard](../../notebooks/dashboards/portfolio_dashboard/README.md)
+uses the session's assignments across companies. Source `load.R` as usual.
+
+- `ui/portfolio.R` owns session choices, applied filters, cards and exports.
+- `data/portfolio.R` validates the entire selection and loads read-only daily
+  aggregates from the analytics and monetary snapshots. The content tab loads
+  latest classified observations on demand through the same permission check.
+- `metrics/portfolio.R` defines metric choices, growth, weights, comparisons,
+  contribution and paired statistics.
+- `adapters/portfolio.R` builds trends, rankings and animated scatter traces.
+- `ui/portfolio_pages.R` binds the five pages to shared session reactives.

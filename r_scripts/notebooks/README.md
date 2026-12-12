@@ -7,6 +7,8 @@ notebook sources.
 
 - `dashboards/`
   - interactive and published dashboard notebooks
+  - `dashboards/portfolio_dashboard/dashboard.qmd` compares assigned talents,
+    portfolio gains, content performance and animated metric paths
   - `dashboards/community_dashboard/dashboard.qmd` is the permission-scoped
     Shiny dashboard for chatter community shape, participation, and overlap
   - `dashboards/company_dashboard/dashboard.qmd` is the company-level Shiny

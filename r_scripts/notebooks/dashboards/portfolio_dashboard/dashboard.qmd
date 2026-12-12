@@ -1,0 +1,206 @@
+---
+title: "Talent Portfolio"
+format:
+  dashboard:
+    include-in-header: ../talent_dashboard/presentation-controls.html
+    orientation: rows
+server: shiny
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+<style>
+.portfolio-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .75rem; }
+.portfolio-kpi { display: grid; padding: .8rem; border-left: 3px solid #20786e; background: var(--bs-tertiary-bg); }
+.portfolio-kpi strong { font-size: clamp(1.05rem, 1.5vw, 1.65rem); font-variant-numeric: tabular-nums; }
+.portfolio-kpi small { color: var(--bs-secondary-color); }
+.card-body:has(.portfolio-choices) > .cell-output-display:not(:has(.plotly)),
+.card-body:has(#statistics) > .cell-output-display:has(.help-block) { flex: 0 0 auto !important; }
+.portfolio-choices .form-group { margin-bottom: 0; }
+.portfolio-choices { display: flex; flex-wrap: wrap; gap: 1rem; }
+#portfolio_filters .input-daterange .form-control { min-width: 0; }
+#portfolio_filters .selectize-input { max-height: 32vh; overflow: auto; }
+#x_definition, #y_definition { font-size: .9rem; margin: -.5rem 0 1.25rem; }
+@media (max-width: 768px) {
+  .js-plotly-plot { min-height: 22rem; }
+  .portfolio-choices { gap: 0; }
+}
+</style>
+
+```{r}
+#| label: setup
+#| context: setup
+#| include: false
+library(here)
+library(shiny)
+source(here::here("r_scripts", "lib", "dashboard", "load.R"))
+
+metrics <- dash_metric_portfolio_definitions()
+choices <- stats::setNames(metrics$metric, metrics$label)
+additive <- choices[choices %in% dash_metric_portfolio_additive()]
+metric_info <- function(metric) {
+  req(length(metric) == 1, metric %in% metrics$metric)
+  metrics[match(metric, metrics$metric), , drop = FALSE]
+}
+```
+
+# {.sidebar}
+
+```{r}
+uiOutput("portfolio_filters")
+```
+
+# Overview
+
+## Row {height=31%}
+
+```{r}
+#| title: "Portfolio totals"
+uiOutput("cards")
+```
+
+## Row
+
+```{r}
+#| title: "Performance over time"
+htmltools::div(
+  class = "portfolio-choices",
+  selectInput("trend_metric", "Metric", additive, "views"),
+  radioButtons("scope", "Show", c("Portfolio" = "portfolio", "By talent" = "talent"), inline = TRUE)
+)
+helpText("Totals use each talent’s latest snapshot. Changes require two snapshots. The portfolio line uses shared dates.")
+plotly::plotlyOutput("trend", height = "100%")
+```
+
+# Talent Comparison
+
+## Row {height=64%}
+
+```{r}
+#| title: "Talent rankings"
+htmltools::div(
+  class = "portfolio-choices",
+  selectInput("rank_metric", "Metric", choices, "views"),
+  radioButtons("rank_mode", "Rank by", c("Latest" = "value", "Change" = "gain", "Growth %" = "growth"), inline = TRUE)
+)
+plotly::plotlyOutput("rankings", height = "100%")
+```
+
+## Row
+
+```{r}
+#| title: "Performance by talent"
+DT::DTOutput("comparison")
+```
+
+# Growth & Momentum
+
+## Row {height=64%}
+
+```{r}
+#| title: "Growth since the first snapshot"
+htmltools::div(
+  class = "portfolio-choices",
+  selectInput("growth_metric", "Metric", additive, "views"),
+  selectInput("growth_mode", "Measure", c(
+    "Absolute change" = "gain", "Growth %" = "growth",
+    "Indexed to 100" = "indexed", "Average gain per day" = "daily"
+  ))
+)
+plotly::plotlyOutput("growth", height = "100%")
+```
+
+## Row
+
+```{r}
+#| title: "Contribution to portfolio change"
+DT::DTOutput("contribution")
+```
+
+# Plot Builder
+
+## Row {height=73%}
+
+### Column {width=30%}
+
+```{r}
+#| title: "Variables"
+htmltools::tagList(
+  radioButtons("plot_mode", "Compare", c("Over time" = "history", "Latest per talent" = "latest")),
+  selectInput("plot_x", "X axis", choices, "mean_views"),
+  textOutput("x_definition"),
+  selectInput("plot_y", "Y axis", choices, "watch_hours"),
+  textOutput("y_definition")
+)
+```
+
+### Column {width=70%}
+
+```{r}
+#| title: "Talent trajectories"
+plotly::plotlyOutput("scatter", height = "100%")
+```
+
+## Row
+
+```{r}
+#| title: "Paired observations"
+DT::DTOutput("statistics")
+helpText("Over time, each correlation uses one talent’s paired snapshots. Latest compares talents. Pearson r requires three or more pairs with variation on both axes.")
+```
+
+# Content Performance
+
+## Row {height=64%}
+
+```{r}
+#| title: "Content by talent"
+htmltools::div(
+  class = "portfolio-choices",
+  selectInput("dimension", "Group by", c(
+    "Format" = "content_type", "Topic" = "topic", "Collaboration" = "collaboration",
+    "Publishing weekday (UTC)" = "weekday"
+  )),
+  selectInput("content_metric", "Metric", c("Views", "Average views", "Videos", "Mix %", "Retention %"))
+)
+helpText("The chart shows the ten largest groups by video count at each talent’s latest snapshot.")
+plotly::plotlyOutput("content_chart", height = "100%")
+```
+
+## Row
+
+```{r}
+#| title: "All groups"
+DT::DTOutput("content_table")
+```
+
+```{r}
+#| label: server
+#| context: server
+#| include: false
+database <- dashboard_resolve_database_path()
+portfolio <- dash_ui_portfolio_session(input, output, session, database)
+talents <- reactive(portfolio$filters()$talents)
+load_selection <- function(content_only = FALSE) {
+  filters <- portfolio$filters()
+  dash_data_portfolio_history(
+    database, portfolio$access, filters$talents$talent_code, filters$dates,
+    filters$type, content_only
+  )
+}
+dataset <- reactive(load_selection())
+with_names <- function(rows) {
+  validate(need(nrow(rows) > 0, "No snapshots match your selection."))
+  dplyr::left_join(rows, talents(), by = "talent_code")
+}
+history <- reactive(with_names(dataset()$history))
+content <- reactive(with_names(load_selection(TRUE)))
+colors <- portfolio$colors
+dash_ui_portfolio_overview(input, output, history, dataset, colors, metric_info)
+dash_ui_portfolio_comparison(input, output, history, talents, colors, metric_info)
+dash_ui_portfolio_growth(input, output, history, talents, colors, metric_info)
+dash_ui_portfolio_builder(input, output, history, colors, metric_info)
+dash_ui_portfolio_content(input, output, content, colors)
+```
