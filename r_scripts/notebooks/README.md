@@ -17,8 +17,10 @@ notebook sources.
   - All six Shiny dashboards include `dashboards/loading.html` in the Quarto
     header. Keep it with the dashboard sources when deploying. The standalone
     Talent report has no Shiny session and does not load this include.
-    Shiny's `withProgress()` messages and details drive the page bar. The Talent
-    builder passes stage updates through its optional `on_stage` callback.
+    Shiny's `withProgress()` messages and details drive the page bar. The Creator
+    Dashboard loads Overview first, then requests lifecycle and audience
+    data on demand. See the [dashboard library](../lib/dashboard/README.md)
+    for the applied date range and session reuse rules.
     Card indicators follow Shiny output events inside Bootstrap cards and
     community sections. Both wait 200 ms, and page feedback takes precedence.
     To check a change, apply filters, open an uncached tab, then revisit it.

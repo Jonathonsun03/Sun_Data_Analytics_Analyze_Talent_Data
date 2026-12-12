@@ -27,7 +27,7 @@ dashboard_build_overview <- function(analytics, monetary, demo, talent, data_sou
       data_root,
       scales::comma(nrow(analytics)),
       scales::comma(nrow(monetary)),
-      scales::comma(nrow(demo)),
+      if (is.null(demo)) NA_character_ else scales::comma(nrow(demo)),
       if (is.null(video_id_col)) "N/A" else scales::comma(dplyr::n_distinct(analytics[[video_id_col]])),
       if (length(stats::na.omit(snapshot_dates)) == 0) {
         "N/A"

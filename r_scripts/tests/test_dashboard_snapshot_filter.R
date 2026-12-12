@@ -3,6 +3,7 @@ suppressPackageStartupMessages({
 })
 
 source(file.path("r_scripts", "lib", "dashboard", "data", "sources.R"))
+source(file.path("r_scripts", "lib", "dashboard", "data", "snapshot_queries.R"))
 source(file.path("r_scripts", "lib", "plots", "report", "bundle_A", "00_Bundle_A_Helpers.R"))
 source(file.path("r_scripts", "lib", "dashboard", "data", "filters.R"))
 
@@ -47,4 +48,39 @@ assert_equal(
   "The latest selected snapshot must retain every tracked video."
 )
 
+# No audience tables are present. Overview and lifecycle must not query them.
+check_snapshot_queries <- function() {
+  con <- DBI::dbConnect(duckdb::duckdb())
+  on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  sql <- function(statement) DBI::dbExecute(con, statement)
+  sql("CREATE SCHEMA catalog")
+  sql("CREATE SCHEMA clean")
+  sql("CREATE TABLE catalog.channels AS
+       SELECT 'A' talent_code, 'c' channel_id, 'Creator' channel_name")
+  sql("CREATE TABLE catalog.videos AS
+       SELECT talent_code, channel_id, video_id, 'Title' title, DATE '2026-01-01' published_at,
+              'video' content_type, 100 duration_seconds, 'PT100S' duration_iso
+       FROM catalog.channels CROSS JOIN (VALUES ('v1'), ('v2')) v(video_id)")
+  sql("CREATE TABLE clean.video_analytics_snapshots AS
+       SELECT talent_code, channel_id, video_id, DATE '2026-01-01' + i::INT snapshot_date,
+              i AS views, i estimated_minutes_watched, i average_view_duration,
+              i average_view_percentage, i subscribers_gained, i subscribers_lost
+       FROM catalog.videos CROSS JOIN range(7) t(i) WHERE video_id = 'v1' OR i < 3")
+  sql("CREATE TABLE clean.video_monetary_snapshots AS
+       SELECT *, views AS views_monetary_check, views estimated_revenue, 1 cpm
+       FROM clean.video_analytics_snapshots WHERE views < 3")
+
+  latest <- dashboard_snapshot_files(con, "A", "latest", "2026-01-02", "2026-01-05")
+  assert_equal(latest$video_analytics$`Video ID`, "v1", "Do not carry stale videos forward.")
+  assert_equal(latest$video_analytics$date, as.Date("2026-01-05"), "Use the historical end date.")
+  assert_equal(nrow(latest$video_monetary), 2L, "Revenue has its own latest eligible date.")
+  empty <- dashboard_snapshot_files(con, "A", "latest", "2026-01-06", NULL)
+  assert_equal(nrow(empty$video_monetary), 0L, "Do not pull revenue from before the window.")
+
+  day <- dashboard_snapshot_files(con, "A", "lifecycle", "2026-01-05", "2026-01-05")
+  assert_equal(as.integer(day$video_analytics$views), c(0L, 3L, 4L, 6L), "Keep first, prior, selected and last.")
+  assert_equal(day$observation_counts$observation_count, 7L, "Keep the complete observation count.")
+}
+
+check_snapshot_queries()
 cat("dashboard snapshot filter tests passed\n")

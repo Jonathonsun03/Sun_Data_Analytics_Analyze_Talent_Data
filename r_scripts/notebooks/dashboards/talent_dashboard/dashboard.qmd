@@ -648,28 +648,18 @@ dashboard_data_reactive <- eventReactive(
     end_date <- dashboard_optional_input_date(input$snapshot_dates, 2)
 
     withProgress(message = "Loading video analytics", {
-      data <- build_creator_dashboard_data(
-        talent = input$talent,
-        data_source = "unified_db",
-        database_path = dashboard_database_path,
-        start_date = start_date,
-        end_date = end_date,
-        content_types = c("live", "video", "short"),
-        reference_day = "Monday",
-        include_lifecycle_reports = FALSE,
-        on_stage = function(detail) shiny::setProgress(detail = detail)
-      )
-      shiny::setProgress(detail = "Preparing dashboard views")
-      data
+      dashboard_creator_overview(dashboard_database_path, input$talent, start_date, end_date)
     })
   },
   ignoreNULL = FALSE
 )
 
+creator_tabs <- dashboard_creator_tabs(dashboard_data_reactive)
+
 dashboard_filter_summary_reactive <- reactive({
   data <- dashboard_data_reactive()
-  start_date <- dashboard_optional_input_date(input$snapshot_dates, 1)
-  end_date <- dashboard_optional_input_date(input$snapshot_dates, 2)
+  start_date <- data$selection$start_date
+  end_date <- data$selection$end_date
   tibble::tibble(
     setting = c(
       "Talent",
@@ -711,37 +701,37 @@ output$overview_top_videos <- dashboard_render_ui(function() {
 })
 
 output$creator_latest_views_age <- dashboard_render_plotly(function() {
-  data <- dashboard_data_reactive()
+  data <- creator_tabs$lifecycle()
   dashboard_lifecycle_latest_views_age_plot(data, dashboard_talent_label(data))
 }, empty_message = "Lifecycle data is unavailable for the active filters.")
 output$creator_recent_vs_lifetime <- dashboard_render_plotly(function() {
-  data <- dashboard_data_reactive()
+  data <- creator_tabs$lifecycle()
   dashboard_lifecycle_recent_vs_lifetime_plot(data, dashboard_talent_label(data))
 }, empty_message = "Lifecycle data is unavailable for the active filters.")
 output$creator_lifecycle_guide <- dashboard_render_ui(dashboard_lifecycle_classification_guide)
 output$creator_short_lifecycle <- dashboard_render_plotly(function() {
-  data <- dashboard_data_reactive()
+  data <- creator_tabs$lifecycle()
   dashboard_lifecycle_type_age_curve_plot(data, dashboard_talent_label(data), "short")
 }, empty_message = "Lifecycle curve data is unavailable for the active filters.")
 output$creator_video_lifecycle <- dashboard_render_plotly(function() {
-  data <- dashboard_data_reactive()
+  data <- creator_tabs$lifecycle()
   dashboard_lifecycle_type_age_curve_plot(data, dashboard_talent_label(data), "video")
 }, empty_message = "Lifecycle curve data is unavailable for the active filters.")
 output$creator_live_lifecycle <- dashboard_render_plotly(function() {
-  data <- dashboard_data_reactive()
+  data <- creator_tabs$lifecycle()
   dashboard_lifecycle_type_age_curve_plot(data, dashboard_talent_label(data), "live")
 }, empty_message = "Lifecycle curve data is unavailable for the active filters.")
 
 output$strategy_topic_performance <- dashboard_render_ui(function() {
-  data <- dashboard_data_reactive()
+  data <- creator_tabs$content()
   dashboard_topic_performance_plot(data, dashboard_talent_label(data))
 })
 output$strategy_tag_performance <- dashboard_render_ui(function() {
-  data <- dashboard_data_reactive()
+  data <- creator_tabs$content()
   dashboard_tag_performance_plot(data, dashboard_talent_label(data))
 })
 output$strategy_topic_longevity <- dashboard_render_plotly(function() {
-  data <- dashboard_data_reactive()
+  data <- creator_tabs$lifecycle()
   dashboard_lifecycle_topic_longevity_plot(data, dashboard_talent_label(data))
 }, empty_message = "Lifecycle data is unavailable for the active filters.")
 strategy <- dashboard_strategy_selections(dashboard_data_reactive)
@@ -801,19 +791,19 @@ output$strategy_tag_videos <- dashboard_render_ui(function() {
   )
 }, empty_message = "No videos match the selected tag.")
 output$strategy_collaboration_performance <- dashboard_render_ui(function() {
-  dashboard_collaboration_performance_compact_plot(dashboard_data_reactive())
+  dashboard_collaboration_performance_compact_plot(creator_tabs$content())
 })
 
 output$schedule_day_of_week_deviation <- dashboard_render_ui(function() {
-  data <- dashboard_data_reactive()
+  data <- creator_tabs$content()
   dashboard_day_of_week_deviation_plot(data, dashboard_talent_label(data))
 })
 output$schedule_weekend_weekday_distribution <- dashboard_render_ui(function() {
-  data <- dashboard_data_reactive()
+  data <- creator_tabs$content()
   dashboard_weekend_weekday_distribution_plot(data, dashboard_talent_label(data))
 })
 output$schedule_topic_heatmap <- dashboard_render_ui(function() {
-  data <- dashboard_data_reactive()
+  data <- creator_tabs$content()
   available_types <- names(data$topic_weekday_summary)[
     purrr::map_lgl(data$topic_weekday_summary, function(result) {
       !is.null(result) && !is.null(result$topic_weekday) && nrow(result$topic_weekday) > 0
@@ -830,51 +820,51 @@ output$schedule_topic_heatmap <- dashboard_render_ui(function() {
   )
 })
 output$schedule_day_of_week_performance <- dashboard_render_ui(function() {
-  data <- dashboard_data_reactive()
+  data <- creator_tabs$content()
   dashboard_weekday_plot(data, dashboard_talent_label(data))
 })
 output$schedule_weekday_summary <- dashboard_render_ui(function() {
-  dashboard_weekday_table(dashboard_data_reactive())
+  dashboard_weekday_table(creator_tabs$content())
 })
 
 output$audience_trends <- dashboard_render_ui(function() {
-  data <- dashboard_data_reactive()
+  data <- creator_tabs$audience()
   dashboard_audience_plot(data, dashboard_talent_label(data))
 })
 output$audience_geography_map <- dashboard_render_ui(function() {
-  data <- dashboard_data_reactive()
+  data <- creator_tabs$audience()
   dashboard_audience_geography_map(data, dashboard_talent_label(data))
 })
 output$audience_summary <- dashboard_render_ui(function() {
-  dashboard_datatable(dashboard_data_reactive()$audience_summary, page_length = 15)
+  dashboard_datatable(creator_tabs$audience()$audience_summary, page_length = 15)
 })
 
 output$recommendations_publishing <- dashboard_render_ui(function() {
   dashboard_recommendation_cards(
-    dashboard_data_reactive()$recommendations$story,
+    creator_tabs$story(),
     domain = "publishing"
   )
 })
 output$recommendations_content <- dashboard_render_ui(function() {
   dashboard_recommendation_cards(
-    dashboard_data_reactive()$recommendations$story,
+    creator_tabs$story(),
     domain = "content"
   )
 })
 output$recommendations_audience <- dashboard_render_ui(function() {
   dashboard_recommendation_cards(
-    dashboard_data_reactive()$recommendations$story,
+    creator_tabs$story(),
     domain = "audience"
   )
 })
 output$recommendations_performance <- dashboard_render_ui(function() {
   dashboard_recommendation_cards(
-    dashboard_data_reactive()$recommendations$story,
+    creator_tabs$story(),
     domain = "performance"
   )
 })
 output$recommendations_caveats <- dashboard_render_ui(function() {
-  dashboard_recommendation_caveat_cards(dashboard_data_reactive()$recommendations$story)
+  dashboard_recommendation_caveat_cards(creator_tabs$story())
 })
 
 output$method_filters <- dashboard_render_ui(function() {

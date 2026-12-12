@@ -19,15 +19,38 @@ Adapters may select data, handle dashboard empty states, and apply
 dashboard-specific Plotly or card formatting, but should not become a second
 plot library.
 
-## Creator Performance and Content Strategy
+## Creator Dashboard loading
 
 The Shiny entrypoint `r_scripts/notebooks/dashboards/talent_dashboard/dashboard.qmd`
-passes `include_lifecycle_reports = FALSE` to `build_creator_dashboard_data()`.
-This keeps the video summary, age curves and recommendation leaders. It avoids
-retaining the long panel and computing unused report summaries. Other callers
-default to the full result. The shared assembly function keeps the existing
-report interface so the interactive and standalone workflows use the same
-snapshot selection and definitions.
+authorizes the selected talent before reading data. Its applied-data reactive
+calls `dashboard_creator_overview()` in `data/creator_session.R`. That result
+holds the applied talent and dates. Subsequent reads use that selection,
+even when the user has edited the sidebar without clicking Apply.
+
+- `data/snapshot_queries.R` selects the latest eligible date for analytics
+  and monetary rows independently, after the catalog joins. A video absent
+  from that date stays absent. Overview also reads title classifications.
+- `dashboard_creator_tabs()` creates session-local Shiny reactives. Creator
+  Performance and topic longevity share one lifecycle calculation. The
+  selected history includes the first, last and preceding observations per
+  video so the panel can derive whole-history fields and the first delta.
+  DuckDB supplies the full observation count before out-of-window rows
+  are discarded. No lifecycle data is needed for Overview.
+- Audience reads the latest selected demographic snapshot and the selected
+  daily geography rows. Content Strategy and Publishing Schedule share
+  content summaries. Recommendations reuses content and audience results.
+  Applying filters invalidates these results together.
+- `data/snapshot_metrics.R` contains shared metric preparation. Standalone
+  reports still use `build_creator_dashboard_data()` in `data/assemble.R`
+  and the full history. Keep the report and Shiny snapshot definitions in sync.
+
+For a local check, compare Overview cards, plots and rankings for the default
+range and a historical end date. Open Creator Performance, Content Strategy,
+Audience and Recommendations, then revisit Creator Performance. Check that
+the second visit reuses results and that Apply refreshes them. Compare the
+same dates against the full assembly, including videos missing on the last day.
+
+## Creator Performance and Content Strategy
 
 - `adapters/lifecycle_payload.R` groups compatible momentum markers within a
   panel and legend group, preserving per-point sizes and tooltip text. Age

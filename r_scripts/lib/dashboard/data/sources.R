@@ -167,7 +167,10 @@ dashboard_unified_talent_catalog <- function(database_path = NULL) {
     )
 }
 
-dashboard_load_unified_database <- function(database_path, talent) {
+dashboard_load_unified_database <- function(
+  database_path, talent, scope = c("full", "latest"), start_date = NULL, end_date = NULL
+) {
+  scope <- match.arg(scope)
   if (!requireNamespace("DBI", quietly = TRUE) ||
       !requireNamespace("duckdb", quietly = TRUE) ||
       !requireNamespace("jsonlite", quietly = TRUE)) {
@@ -186,99 +189,16 @@ dashboard_load_unified_database <- function(database_path, talent) {
 
   talent_row <- dashboard_select_unified_talent(con, talent)
   talent_code <- talent_row$talent_code[[1]]
+  if (scope == "latest" && !identical(talent_code, talent)) {
+    stop("The selected talent code is no longer active.", call. = FALSE)
+  }
   params <- list(talent_code)
 
-  analytics <- DBI::dbGetQuery(
-    con,
-    paste(
-      "SELECT",
-      "  a.video_id AS \"Video ID\",",
-      "  a.channel_id AS \"Channel ID\",",
-      "  c.channel_name AS \"Channel Name\",",
-      "  v.title AS \"Title\",",
-      "  v.published_at AS \"Published At\",",
-      "  a.snapshot_date AS date,",
-      "  v.content_type AS \"Content Type\",",
-      "  a.views,",
-      "  a.estimated_minutes_watched AS estimatedMinutesWatched,",
-      "  a.average_view_duration AS averageViewDuration,",
-      "  a.average_view_percentage AS averageViewPercentage,",
-      "  a.subscribers_gained AS subscribersGained,",
-      "  a.subscribers_lost AS subscribersLost,",
-      "  v.duration_seconds AS DurationSeconds,",
-      "  v.duration_iso AS DurationISO",
-      "FROM clean.video_analytics_snapshots AS a",
-      "JOIN catalog.videos AS v USING (video_id, channel_id, talent_code)",
-      "JOIN catalog.channels AS c USING (channel_id, talent_code)",
-      "WHERE a.talent_code = ?",
-      "ORDER BY a.snapshot_date, a.video_id"
-    ),
-    params = params
-  )
-
-  monetary <- DBI::dbGetQuery(
-    con,
-    paste(
-      "SELECT",
-      "  m.video_id AS \"Video ID\",",
-      "  m.channel_id AS \"Channel ID\",",
-      "  c.channel_name AS \"Channel Name\",",
-      "  v.title AS \"Title\",",
-      "  v.published_at AS \"Published At\",",
-      "  m.snapshot_date AS date,",
-      "  v.content_type AS \"Content Type\",",
-      "  m.views_monetary_check,",
-      "  m.estimated_revenue AS \"Estimated Revenue\",",
-      "  m.cpm AS CPM,",
-      "  v.duration_seconds AS DurationSeconds,",
-      "  v.duration_iso AS DurationISO",
-      "FROM clean.video_monetary_snapshots AS m",
-      "JOIN catalog.videos AS v USING (video_id, channel_id, talent_code)",
-      "JOIN catalog.channels AS c USING (channel_id, talent_code)",
-      "WHERE m.talent_code = ?",
-      "ORDER BY m.snapshot_date, m.video_id"
-    ),
-    params = params
-  )
-
-  demographics <- DBI::dbGetQuery(
-    con,
-    paste(
-      "SELECT",
-      "  d.video_id AS \"Video ID\",",
-      "  d.channel_id AS \"Channel ID\",",
-      "  c.channel_name AS \"Channel Name\",",
-      "  d.snapshot_date AS date,",
-      "  d.viewer_age AS \"Viewer Age\",",
-      "  d.viewer_gender AS \"Viewer Gender\",",
-      "  d.viewer_percentage AS \"Viewer Percentage\"",
-      "FROM clean.video_demographics AS d",
-      "JOIN catalog.channels AS c USING (channel_id, talent_code)",
-      "WHERE d.talent_code = ?",
-      "ORDER BY d.snapshot_date, d.video_id, d.viewer_age, d.viewer_gender"
-    ),
-    params = params
-  )
-
-  geography <- DBI::dbGetQuery(
-    con,
-    paste(
-      "SELECT",
-      "  g.video_id AS \"Video ID\",",
-      "  g.channel_id AS \"Channel ID\",",
-      "  c.channel_name AS \"Channel Name\",",
-      "  g.snapshot_date AS date,",
-      "  g.country AS Country,",
-      "  g.viewer_percentage AS \"Viewer Percentage\",",
-      "  g.estimated_views AS \"Est Views (calc)\",",
-      "  g.estimated_minutes_watched AS estimatedMinutesWatched",
-      "FROM clean.video_geography AS g",
-      "JOIN catalog.channels AS c USING (channel_id, talent_code)",
-      "WHERE g.talent_code = ?",
-      "ORDER BY g.snapshot_date, g.video_id, g.country"
-    ),
-    params = params
-  )
+  files <- dashboard_snapshot_files(con, talent_code, scope, start_date, end_date)
+  analytics <- files$video_analytics
+  if (nrow(analytics) == 0) {
+    stop("No analytics snapshots are available in the selected date range.", call. = FALSE)
+  }
 
   titles <- DBI::dbGetQuery(
     con,
@@ -384,22 +304,13 @@ dashboard_load_unified_database <- function(database_path, talent) {
   titles <- titles %>%
     dplyr::select(-"classification_json")
 
-  if (nrow(analytics) == 0) {
-    stop("No analytics rows found for talent `", talent_row$talent_name[[1]], "`.", call. = FALSE)
-  }
-
   latest_snapshot_date <- max(as.Date(analytics$date), na.rm = TRUE)
   latest_analytics <- analytics[as.Date(analytics$date) == latest_snapshot_date, , drop = FALSE]
 
   list(
     talent_code = talent_code,
     talent_name = talent_row$talent_name[[1]],
-    talent_files = list(
-      video_analytics = analytics,
-      video_monetary = monetary,
-      video_demographics = demographics,
-      video_geography = geography
-    ),
+    talent_files = files,
     latest_analytics = latest_analytics,
     title_classifications = titles
   )

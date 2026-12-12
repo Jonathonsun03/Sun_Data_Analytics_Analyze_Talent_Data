@@ -26,6 +26,10 @@ dashboard_build_lifecycle_data <- function(
   )
   panel <- dashboard_apply_snapshot_window(panel, start_date, end_date)
   panel <- dashboard_filter_bundle_e_content_types(panel, content_types)
+  counts <- talent_files$observation_counts
+  if (!is.null(counts)) {
+    panel$full_num_observations <- counts$observation_count[match(panel$`Video ID`, counts$`Video ID`)]
+  }
 
   video_summary <- build_bundle_e_video_summary(panel) %>%
     add_bundle_e_sleeper_flag()
