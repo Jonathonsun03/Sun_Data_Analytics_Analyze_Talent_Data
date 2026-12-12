@@ -11,11 +11,17 @@ dashboard_weekday_plot <- function(dashboard_data, talent, as_share = FALSE) {
   if (is.null(dashboard_data$weekday_summary) || nrow(dashboard_data$weekday_summary) == 0) {
     return(dashboard_empty_state("Day-of-week performance is unavailable for the active filters."))
   }
-  dashboard_ggplotly(day_of_week_performance_plot(
+  plot <- day_of_week_performance_plot(
     dashboard_data$weekday_summary,
     talent = talent,
     as_share = as_share
-  ), compact = TRUE)
+  )
+  plot <- dashboard_card_ggplot(plot) +
+    ggplot2::theme(axis.text.y = ggplot2::element_text(angle = 0))
+  plotly::layout(
+    dashboard_ggplotly(plot, compact = TRUE, tickangle = 0),
+    margin = list(t = 32, b = 34, l = 80, r = 12)
+  )
 }
 
 dashboard_day_of_week_deviation_plot <- function(dashboard_data, talent) {

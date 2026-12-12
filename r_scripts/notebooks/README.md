@@ -7,6 +7,18 @@ notebook sources.
 
 - `dashboards/`
   - interactive and published dashboard notebooks
+  - `dashboards/talent_dashboard/dashboard.qmd` (Shiny) and `index.qmd` (standalone)
+    include `laptop-layout.html`. Above 768px wide, Overview, Creator Performance,
+    Content Strategy, Publishing Schedule and Audience scroll vertically when the viewport
+    is under 1440px wide or at most 850px tall. Creator Performance and Publishing
+    Schedule stack their cards in one column. Audience keeps plots side by side
+    when both fit at 34rem each. Shiny plots inside `renderUI` fill the card
+    height above 768px. The Shiny filters start collapsed at 769–1439px.
+    After changing the
+    Overview row order, check the metric, chart and table selectors in the include.
+    At 1366 × 768, toggle filters and scroll each tab to the last card. At
+    1920 × 1080, check that Creator Performance and Content Strategy return to
+    three columns and Publishing Schedule shows three cards above two.
   - `dashboards/portfolio_dashboard/dashboard.qmd` compares assigned talents,
     portfolio gains, content performance and animated metric paths
   - `dashboards/community_dashboard/dashboard.qmd` is the permission-scoped

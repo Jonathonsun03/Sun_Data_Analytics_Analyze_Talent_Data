@@ -2,7 +2,9 @@
 title: "Creator Analytics Dashboard"
 format:
   dashboard:
-    include-in-header: presentation-controls.html
+    include-in-header:
+      - presentation-controls.html
+      - laptop-layout.html
     orientation: rows
 server: shiny
 execute:
@@ -15,6 +17,14 @@ execute:
 @media (min-width: 769px) {
   body.dashboard-sidebar .bslib-sidebar-layout {
     --bslib-sidebar-width: 320px;
+  }
+
+  /* htmlwidgets emits an inline 400px height for plots inside renderUI.
+     A geography map with a country warning is a direct child of its output. */
+  .dashboard-plot-output > .plotly,
+  #audience_geography_map > .plotly {
+    height: 100% !important;
+    min-height: 0;
   }
 }
 
