@@ -7,6 +7,13 @@ notebook sources.
 
 - `dashboards/`
   - interactive and published dashboard notebooks
+  - `dashboards/branding.html` places the dashboard title and logo together at
+    the top right of the six Shiny dashboards and the standalone Talent report.
+    The image embeds the website's `assets/logos/sda-logo-full.svg` so clients
+    do not need access to the website repository. To rebrand a deployment,
+    replace the image data URI, alt text and title in this include and render
+    again. For a single client deployment, use a separate copy of the include
+    in its build. The default is shared across users.
   - All six Shiny dashboards include `dashboards/loading.html` in the Quarto
     header. Keep it with the dashboard sources when deploying. The standalone
     Talent report has no Shiny session and does not load this include.

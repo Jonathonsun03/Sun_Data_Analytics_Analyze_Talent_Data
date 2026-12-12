@@ -3,6 +3,7 @@ title: "Company Performance Dashboard"
 format:
   dashboard:
     include-in-header:
+      - ../branding.html
       - ../loading.html
     orientation: rows
 server: shiny

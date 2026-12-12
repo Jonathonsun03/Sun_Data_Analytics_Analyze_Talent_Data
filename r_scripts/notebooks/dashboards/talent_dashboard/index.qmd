@@ -4,6 +4,7 @@ format:
   dashboard:
     embed-resources: true
     include-in-header:
+      - ../branding.html
       - presentation-controls.html
       - laptop-layout.html
     orientation: rows

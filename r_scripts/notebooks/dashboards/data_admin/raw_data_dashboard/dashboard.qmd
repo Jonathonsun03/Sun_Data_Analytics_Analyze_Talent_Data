@@ -3,6 +3,7 @@ title: "Talent Data Administration"
 format:
   dashboard:
     include-in-header:
+      - ../../branding.html
       - ../../loading.html
     orientation: rows
 server: shiny

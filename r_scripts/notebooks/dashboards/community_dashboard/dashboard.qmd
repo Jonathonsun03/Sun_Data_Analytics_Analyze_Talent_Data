@@ -3,6 +3,7 @@ title: "Chatter Community Dashboard"
 format:
   dashboard:
     include-in-header:
+      - ../branding.html
       - ../talent_dashboard/presentation-controls.html
       - ../loading.html
     orientation: rows
