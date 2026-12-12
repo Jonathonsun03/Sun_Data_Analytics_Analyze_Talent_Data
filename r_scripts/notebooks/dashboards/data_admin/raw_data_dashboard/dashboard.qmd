@@ -825,6 +825,7 @@ suppressPackageStartupMessages({
   library(scales)
 })
 
+shiny::addResourcePath("sda-loading", here::here("r_scripts", "notebooks", "dashboards", "assets"))
 source(here::here("r_scripts", "lib", "utils", "repo_env.R"))
 source(here::here("r_scripts", "lib", "utils", "datalake_root.r"))
 source(here::here("r_scripts", "lib", "duckdb", "db_connect.R"))

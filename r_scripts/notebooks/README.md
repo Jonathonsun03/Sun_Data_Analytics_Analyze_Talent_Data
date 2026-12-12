@@ -24,6 +24,16 @@ notebook sources.
     To check a change, apply filters, open an uncached tab, then revisit it.
     Check that results stay in place, fast updates skip the indicator and a
     validation error remains visible after the indicator clears.
+    The centered page indicator rotates captions every 4.5 seconds above the
+    actual Shiny stage. Edit `dashboards/assets/loading-messages.js` to pair
+    captions with filenames, mark occasional lines with `rare: true` (15%
+    combined), or set `enabled` to false for stage labels only. Only the
+    selected GIF loads. The original 24px recorder runs on card bars and
+    doubles as the page fallback. Reduced motion keeps static text and a line.
+    Deploy the entire `dashboards/assets/` directory with the include. Each
+    Shiny setup exposes this directory under `sda-loading`. Keep private
+    files out of it. Check a slow refresh for caption changes and verify
+    that card labels stay specific to their chart or table.
   - `dashboards/talent_dashboard/dashboard.qmd` (Shiny) and `index.qmd` (standalone)
     include `laptop-layout.html`. Above 768px wide, Overview, Creator Performance,
     Content Strategy, Publishing Schedule and Audience scroll vertically when the viewport

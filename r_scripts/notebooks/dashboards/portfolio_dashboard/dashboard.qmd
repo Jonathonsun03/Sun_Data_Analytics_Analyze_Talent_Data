@@ -38,6 +38,7 @@ execute:
 #| include: false
 library(here)
 library(shiny)
+shiny::addResourcePath("sda-loading", here::here("r_scripts", "notebooks", "dashboards", "assets"))
 source(here::here("r_scripts", "lib", "dashboard", "load.R"))
 
 metrics <- dash_metric_portfolio_definitions()

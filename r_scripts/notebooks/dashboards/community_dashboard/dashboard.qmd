@@ -33,6 +33,7 @@ if (dir.exists(dashboard_machine_library)) {
 library(here)
 library(shiny)
 
+shiny::addResourcePath("sda-loading", here::here("r_scripts", "notebooks", "dashboards", "assets"))
 source(here::here("r_scripts", "lib", "dashboard", "load.R"))
 
 # Load Plotly's browser bundle with the page. The Sankey is a Shiny output,

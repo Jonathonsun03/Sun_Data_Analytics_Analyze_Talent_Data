@@ -1,51 +1,74 @@
 <style>
 /* Keep all feedback out of the grid so chart dimensions stay stable. */
-.sda-loading #quarto-dashboard-header { position: relative; z-index: 1020; }
-.sda-page-status {
-  position: absolute;
-  inset: 100% 0 auto;
-  pointer-events: none;
-  text-align: center;
-  color: var(--bs-body-color);
-}
-.sda-page-status::before {
-  content: "";
-  display: block;
-  height: 3px;
-  background: linear-gradient(90deg, transparent, #3389d6, transparent)
-              0 0 / 45% 100% no-repeat, rgba(51, 137, 214, .2);
-  animation: sda-sweep 1.4s ease-in-out infinite alternate;
-}
-.sda-page-status span, .sda-card-status {
-  display: inline-flex;
-  align-items: center;
-  gap: .5rem;
-  background: var(--bs-body-bg, white);
-  border: 1px solid var(--bs-border-color, #dae1ea);
-  border-radius: 1rem;
-  box-shadow: 0 2px 8px #102f531a;
-  padding: .3rem .75rem;
-  font: 500 .82rem/1.4 var(--bs-body-font-family, sans-serif);
-}
-.sda-page-status span { margin-top: .4rem; }
 .sda-loading :where(.dashboard-presentation-container) { position: relative; }
-.sda-card-status {
+.sda-page-status, .sda-card-status {
   position: absolute;
   z-index: 3;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
   pointer-events: none;
-  white-space: nowrap;
+  box-sizing: border-box;
+  width: min(10rem, 95%);
+  padding: .45rem .75rem .55rem;
+  text-align: center;
+  font: 500 .82rem/1.4 var(--bs-body-font-family, sans-serif);
+  color: var(--bs-body-color);
+  background: var(--bs-body-bg, white);
+  border: 1px solid var(--bs-border-color, #dae1ea);
+  border-radius: .85rem;
+  box-shadow: 0 2px 8px #102f531a;
 }
-.sda-card-status::before {
-  content: "";
-  width: .95rem;
-  height: .95rem;
-  border: 2px solid #3389d638;
-  border-top-color: #3389d6;
-  border-radius: 50%;
-  animation: sda-spin .8s linear infinite;
+.sda-page-status {
+  position: fixed;
+  z-index: 1040;
+  width: min(19rem, calc(100vw - 2rem));
+  padding: .75rem 1rem;
+  font-size: .9rem;
+  box-shadow: 0 4px 18px #102f5326, 0 0 0 100vmax #102f5314;
+}
+.sda-caption { font-weight: 600; margin-bottom: .2rem; }
+.sda-caption + span { font-size: .82rem; }
+.sda-track {
+  position: relative;
+  container-type: inline-size;
+  margin-top: .25rem;
+  border-bottom: 2px solid #3389d6;
+}
+/* The original PNG faces left. Turn on landing at each end of the track. */
+@media (prefers-reduced-motion: no-preference) {
+  .sda-track { height: 28px; --trip: 2s; }
+  .sda-page-status .sda-track { --trip: 3s; }
+  .sda-runner {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 24px;
+    height: 24px;
+    animation: sda-cross var(--trip) linear infinite alternate;
+  }
+  /* Keep the lettering on the error emote readable in both directions. */
+  .sda-page-status[data-keep-facing] .sda-runner::before { animation: sda-hop .5s infinite; }
+  .sda-runner::before {
+    content: "";
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: var(--sda-image, url("sda-loading/Zhuni_recorder.png")) center / contain no-repeat;
+    animation: sda-turn calc(2 * var(--trip)) step-end infinite, sda-hop .5s infinite;
+  }
+}
+@keyframes sda-cross {
+  from { transform: translateX(0); }
+  to { transform: translateX(calc(100cqw - 100%)); }
+}
+@keyframes sda-turn {
+  0%, 100% { transform: scaleX(-1); }
+  50% { transform: scaleX(1); }
+}
+@keyframes sda-hop {
+  0%, 100% { translate: 0 0; animation-timing-function: ease-out; }
+  50% { translate: 0 -4px; animation-timing-function: ease-in; }
 }
 .sda-loading .shiny-bound-output[data-sda-wait] { opacity: .4; }
 .sda-loading .presentation-hidden .sda-card-status,
@@ -53,12 +76,6 @@
 .sda-loading .shiny-notification:has(.shiny-progress-notification),
 .sda-loading :is(.card, .dashboard-presentation-container) .shiny-bound-output.recalculating::after,
 html.sda-loading.shiny-busy[data-shiny-busy-pulse]::after { display: none; }
-@keyframes sda-spin { to { transform: rotate(1turn); } }
-@keyframes sda-sweep { from { background-position: -30% 0; } to { background-position: 130% 0; } }
-@media (prefers-reduced-motion: reduce) {
-  .sda-card-status::before, .sda-page-status::before { animation: none; }
-  .sda-page-status::before { background-position: center; }
-}
 </style>
 <script>
 document.addEventListener("DOMContentLoaded", () => {
@@ -72,22 +89,37 @@ document.addEventListener("DOMContentLoaded", () => {
   bar.setAttribute("role", "status");
   bar.hidden = true;
   const label = document.createElement("span");
-  bar.append(label);
-  header.append(bar);
+  const track = document.createElement("div");
+  track.className = "sda-track";
+  track.setAttribute("aria-hidden", "true");
+  const runner = document.createElement("div");
+  runner.className = "sda-runner";
+  track.append(runner);
+  bar.append(label, track);
+  document.body.append(bar);
   document.documentElement.classList.add("sda-loading");
 
   const jobs = new Map();
-  let timer;
+  let timer, stopMessages;
+  const messages = import("./sda-loading/loading-messages.js").catch(() => null);
   function page(message) {
     if (!message) {
       clearTimeout(timer);
+      stopMessages?.();
+      stopMessages = null;
       timer = null;
       bar.hidden = true;
       label.textContent = "";
       return;
     }
     label.textContent = message + "…";
-    if (bar.hidden && !timer) timer = setTimeout(() => { bar.hidden = false; }, delay);
+    if (!bar.hidden || timer) return;
+    timer = setTimeout(() => {
+      bar.hidden = false;
+      messages.then(module => {
+        if (!bar.hidden && !stopMessages) stopMessages = module?.start(bar);
+      });
+    }, delay);
   }
 
   // withProgress sends a separate ID for each operation, including nested work.
@@ -114,7 +146,7 @@ document.addEventListener("DOMContentLoaded", () => {
       output.dataset.sdaWait = "";
       output.setAttribute("aria-busy", "true");
       if (card.querySelector(":scope > .sda-card-status")) return;
-      const chip = document.createElement("span");
+      const chip = document.createElement("div");
       chip.className = "sda-card-status";
       chip.setAttribute("role", "status");
       chip.textContent = "Loading…";
@@ -124,6 +156,7 @@ document.addEventListener("DOMContentLoaded", () => {
         chip.textContent = "Preparing table…";
       }
       if (card.dataset.title) chip.setAttribute("aria-label", card.dataset.title + " loading");
+      chip.append(track.cloneNode(true));
       card.append(chip);
     }, delay);
     pending.set(output, {card, handle});
