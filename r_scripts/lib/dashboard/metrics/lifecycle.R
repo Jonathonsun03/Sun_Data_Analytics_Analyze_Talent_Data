@@ -19,11 +19,11 @@ dashboard_build_lifecycle_data <- function(
   content_types = c("live", "video", "short"),
   include_reports = TRUE
 ) {
-  panel <- build_bundle_e_long_panel(
-    files = talent_files,
-    titles = title_classifications,
-    talent = talent_folder
-  )
+  panel <- if (!is.null(talent_files$lifecycle_daily) && !include_reports) {
+    dashboard_mart_panel(talent_files, title_classifications, talent_folder)
+  } else {
+    build_bundle_e_long_panel(talent_files, title_classifications, talent_folder)
+  }
   panel <- dashboard_apply_snapshot_window(panel, start_date, end_date)
   panel <- dashboard_filter_bundle_e_content_types(panel, content_types)
   counts <- talent_files$observation_counts

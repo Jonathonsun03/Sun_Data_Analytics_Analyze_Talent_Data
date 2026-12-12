@@ -3,6 +3,7 @@ suppressPackageStartupMessages({
 })
 
 source(file.path("r_scripts", "lib", "dashboard", "data", "sources.R"))
+source(file.path("r_scripts", "lib", "dashboard", "data", "mart.R"))
 source(file.path("r_scripts", "lib", "dashboard", "data", "snapshot_queries.R"))
 source(file.path("r_scripts", "lib", "plots", "report", "bundle_A", "00_Bundle_A_Helpers.R"))
 source(file.path("r_scripts", "lib", "dashboard", "data", "filters.R"))
@@ -80,6 +81,15 @@ check_snapshot_queries <- function() {
   day <- dashboard_snapshot_files(con, "A", "lifecycle", "2026-01-05", "2026-01-05")
   assert_equal(as.integer(day$video_analytics$views), c(0L, 3L, 4L, 6L), "Keep first, prior, selected and last.")
   assert_equal(day$observation_counts$observation_count, 7L, "Keep the complete observation count.")
+
+  sql("CREATE SCHEMA mart")
+  sql("CREATE TABLE mart.input_versions AS SELECT 'A' talent_code, 'lifecycle' AS domain")
+  sql("CREATE TABLE mart.video_lifecycle AS SELECT 1 AS id")
+  sql("CREATE TABLE mart.pending AS SELECT * FROM mart.input_versions")
+  stopifnot(!dashboard_mart_current(con, "A", "lifecycle"))
+  sql("DELETE FROM mart.pending")
+  stopifnot(dashboard_mart_current(con, "A", "lifecycle"))
+  stopifnot(!dashboard_mart_current(con, "B", "lifecycle"))
 }
 
 check_snapshot_queries()

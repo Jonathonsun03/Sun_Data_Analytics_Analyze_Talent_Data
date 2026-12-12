@@ -54,14 +54,7 @@ apply_bundle_e_window <- function(df, window_mode, window_start_date, window_end
     dplyr::select(-".window_date")
 }
 
-build_bundle_e_long_panel <- function(
-  files,
-  titles,
-  talent,
-  type = "video_analytics"
-) {
-  analytics_raw <- .get_type_data(files, type = type)
-
+bundle_e_prepare_analytics <- function(analytics_raw, titles, talent) {
   analytics <- analytics_raw %>%
     attach_title_classifications(titles = titles, by = "Video ID") %>%
     clean_published_at() %>%
@@ -75,7 +68,7 @@ build_bundle_e_long_panel <- function(
     )
   }
 
-  analytics <- analytics %>%
+  analytics %>%
     dplyr::mutate(
       talent_name = talent,
       snapshot_date = suppressWarnings(as.Date(.data$date)),
@@ -87,6 +80,30 @@ build_bundle_e_long_panel <- function(
     ) %>%
     dplyr::arrange(.data$`Video ID`, .data$snapshot_date, .data$`Published At`) %>%
     dplyr::distinct(.data$`Video ID`, .data$snapshot_date, .keep_all = TRUE)
+}
+
+bundle_e_capture_flags <- function(panel) {
+  panel %>%
+    dplyr::mutate(
+      launch_capture_lag_days = .data$full_first_observed_age_days,
+      captured_on_publish_day = !is.na(.data$launch_capture_lag_days) & .data$launch_capture_lag_days == 0,
+      captured_within_7_days = !is.na(.data$launch_capture_lag_days) & .data$launch_capture_lag_days <= 7,
+      captured_within_30_days = !is.na(.data$launch_capture_lag_days) & .data$launch_capture_lag_days <= 30,
+      captured_within_60_days = !is.na(.data$launch_capture_lag_days) & .data$launch_capture_lag_days <= 60,
+      captured_within_90_days = !is.na(.data$launch_capture_lag_days) & .data$launch_capture_lag_days <= 90,
+      late_entry_into_panel = !is.na(.data$launch_capture_lag_days) & .data$launch_capture_lag_days > 30
+    )
+}
+
+build_bundle_e_long_panel <- function(
+  files,
+  titles,
+  talent,
+  type = "video_analytics"
+) {
+  analytics_raw <- .get_type_data(files, type = type)
+
+  analytics <- bundle_e_prepare_analytics(analytics_raw, titles, talent)
 
   monetary <- tryCatch(
     .get_type_data(files, type = "video_monetary"),
@@ -134,13 +151,6 @@ build_bundle_e_long_panel <- function(
       full_last_observed_revenue = dplyr::last(.data$revenue_cumulative),
       full_observed_span_days = as.integer(.data$full_last_observed_date - .data$full_first_observed_date),
       full_first_observed_age_days = as.integer(.data$full_first_observed_date - .data$publish_date),
-      launch_capture_lag_days = .data$full_first_observed_age_days,
-      captured_on_publish_day = !is.na(.data$launch_capture_lag_days) & .data$launch_capture_lag_days == 0,
-      captured_within_7_days = !is.na(.data$launch_capture_lag_days) & .data$launch_capture_lag_days <= 7,
-      captured_within_30_days = !is.na(.data$launch_capture_lag_days) & .data$launch_capture_lag_days <= 30,
-      captured_within_60_days = !is.na(.data$launch_capture_lag_days) & .data$launch_capture_lag_days <= 60,
-      captured_within_90_days = !is.na(.data$launch_capture_lag_days) & .data$launch_capture_lag_days <= 90,
-      late_entry_into_panel = !is.na(.data$launch_capture_lag_days) & .data$launch_capture_lag_days > 30,
       days_since_prior_snapshot = as.numeric(.data$snapshot_date - dplyr::lag(.data$snapshot_date)),
       views_delta_since_prior_snapshot = .data$views_cumulative - dplyr::lag(.data$views_cumulative),
       revenue_delta_since_prior_snapshot = .data$revenue_cumulative - dplyr::lag(.data$revenue_cumulative),
@@ -154,5 +164,6 @@ build_bundle_e_long_panel <- function(
       ),
       is_latest_snapshot_for_video = .data$snapshot_date == max(.data$snapshot_date, na.rm = TRUE)
     ) %>%
-    dplyr::ungroup()
+    dplyr::ungroup() %>%
+    bundle_e_capture_flags()
 }

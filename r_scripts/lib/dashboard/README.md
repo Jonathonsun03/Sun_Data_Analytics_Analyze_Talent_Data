@@ -50,6 +50,32 @@ Audience and Recommendations, then revisit Creator Performance. Check that
 the second visit reuses results and that Apply refreshes them. Compare the
 same dates against the full assembly, including videos missing on the last day.
 
+## Reading the dashboard mart
+
+The ingestion repository owns lakehouse schema version 3. Its nightly
+`sync_lakehouse.py` publishes `mart.geography_daily` (one country per talent
+and day) and `mart.video_lifecycle` (one observed day per video). The
+interactive loader checks `mart.input_versions` and `mart.pending` for the
+applied talent and domain on first use. Missing or changed data falls back
+to the scoped clean queries, including on pre-migration databases.
+No client session writes to DuckDB.
+
+`data/mart.R` reads only the requested dates. The lifecycle rows supply
+video age, daily cumulative views and revenue, first and last dates, first
+values and whole-history counts. The dashboard resolves classifications
+once per selected video. The shared Bundle E functions still compute recent
+and prior growth, launch windows, flags and curves for the applied range.
+The geography query supplies the existing estimated-view metric, preserving
+daily map frames and recommendation definitions. Standalone reports use
+the full source path.
+
+After publication compare the outputs of `dashboard_creator_audience()`
+and `dashboard_creator_lifecycle()` with the clean queries for a full range,
+a bounded range and one day. Run `test_dashboard_snapshot_filter.R` to
+check the missing, stale and current paths. Run the ingestion repository's
+`bin/linux/datalake/sync_lakehouse.sh --mart-only --dry-run` to check for
+pending work. An already open session re-reads on Apply.
+
 ## Creator Performance and Content Strategy
 
 - `adapters/lifecycle_payload.R` groups compatible momentum markers within a

@@ -61,6 +61,7 @@ dashboard_source("r_scripts", "lib", "linear_regression", "day_of_week", "topic_
 # Dashboard authorization, data, metric, and recommendation layers.
 dashboard_source("r_scripts", "lib", "dashboard", "auth", "access.R")
 dashboard_source("r_scripts", "lib", "dashboard", "data", "sources.R")
+dashboard_source("r_scripts", "lib", "dashboard", "data", "mart.R")
 dashboard_source("r_scripts", "lib", "dashboard", "data", "snapshot_queries.R")
 dashboard_source("r_scripts", "lib", "dashboard", "data", "snapshot_metrics.R")
 dashboard_source("r_scripts", "lib", "dashboard", "data", "creator_session.R")

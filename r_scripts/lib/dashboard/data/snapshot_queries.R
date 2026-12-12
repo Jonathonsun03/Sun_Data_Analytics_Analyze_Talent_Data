@@ -29,9 +29,10 @@ dashboard_snapshot_files <- function(con, talent_code, scope, start_date, end_da
 
   demographic_order <- "ORDER BY d.snapshot_date, d.video_id, d.viewer_age, d.viewer_gender"
   if (scope == "audience") {
+    use_mart <- dashboard_mart_current(con, talent_code, "geography")
     return(list(
       video_demographics = read(dashboard_demographics_sql(), demographic_order, latest = TRUE),
-      video_geography = read(
+      video_geography = if (use_mart) dashboard_mart_geography(read) else read(
         paste(
           'SELECT g.snapshot_date AS date, g.country AS Country, g.estimated_views AS "Est Views (calc)"',
           "FROM clean.video_geography AS g",
@@ -43,6 +44,7 @@ dashboard_snapshot_files <- function(con, talent_code, scope, start_date, end_da
     ))
   }
   if (scope == "lifecycle") {
+    if (dashboard_mart_current(con, talent_code, "lifecycle")) return(dashboard_mart_lifecycle(read))
     return(dashboard_lifecycle_files(con, talent_code, start, end))
   }
   files <- list(
