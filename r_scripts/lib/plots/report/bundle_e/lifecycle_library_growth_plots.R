@@ -356,11 +356,6 @@ plot_bundle_e_type_age_curve_comparison <- function(curve_df, talent, content_ty
     return(bundle_e_empty_plot(paste(content_type_label, "Age-Normalized Comparison"), talent))
   }
 
-  latest_points <- curve_df %>%
-    dplyr::group_by(.data$`Video ID`) %>%
-    dplyr::slice_max(order_by = .data$video_age_days, n = 1, with_ties = FALSE) %>%
-    dplyr::ungroup()
-
   plot_df <- curve_df %>%
     dplyr::mutate(
       comparison_role = as.character(.data$comparison_role),

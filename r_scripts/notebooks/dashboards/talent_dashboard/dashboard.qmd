@@ -653,7 +653,8 @@ dashboard_data_reactive <- eventReactive(
         start_date = start_date,
         end_date = end_date,
         content_types = c("live", "video", "short"),
-        reference_day = "Monday"
+        reference_day = "Monday",
+        include_lifecycle_reports = FALSE
       )
       incProgress(0.85, detail = "Preparing dashboard components")
       data
@@ -740,11 +741,10 @@ output$strategy_topic_longevity <- dashboard_render_plotly(function() {
   data <- dashboard_data_reactive()
   dashboard_lifecycle_topic_longevity_plot(data, dashboard_talent_label(data))
 }, empty_message = "Lifecycle data is unavailable for the active filters.")
+strategy <- dashboard_strategy_selections(dashboard_data_reactive)
+
 output$strategy_topic_filter <- renderUI({
-  choices <- dashboard_content_video_choices(
-    dashboard_data_reactive(),
-    classification = "topic"
-  )
+  choices <- dashboard_classified_choices(strategy$topics())
   if (length(choices) == 0) {
     return(dashboard_empty_state("No classified topics are available for the active filters."))
   }
@@ -763,18 +763,15 @@ output$strategy_topic_filter <- renderUI({
 })
 output$strategy_topic_videos <- dashboard_render_ui(function() {
   req(input$strategy_topic_selection)
-  dashboard_content_video_table(
-    dashboard_data_reactive(),
+  dashboard_classified_table(
+    strategy$topics(),
     classification = "topic",
     selection = input$strategy_topic_selection,
     page_length = 10
   )
 }, empty_message = "No videos match the selected topic.")
 output$strategy_tag_filter <- renderUI({
-  choices <- dashboard_content_video_choices(
-    dashboard_data_reactive(),
-    classification = "tag"
-  )
+  choices <- dashboard_classified_choices(strategy$tags())
   if (length(choices) == 0) {
     return(dashboard_empty_state("No classified tags are available for the active filters."))
   }
@@ -793,8 +790,8 @@ output$strategy_tag_filter <- renderUI({
 })
 output$strategy_tag_videos <- dashboard_render_ui(function() {
   req(input$strategy_tag_selection)
-  dashboard_content_video_table(
-    dashboard_data_reactive(),
+  dashboard_classified_table(
+    strategy$tags(),
     classification = "tag",
     selection = input$strategy_tag_selection,
     page_length = 10

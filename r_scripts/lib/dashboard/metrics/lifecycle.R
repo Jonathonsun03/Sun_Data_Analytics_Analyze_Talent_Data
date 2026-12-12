@@ -16,7 +16,8 @@ dashboard_build_lifecycle_data <- function(
   talent_folder,
   start_date = NULL,
   end_date = NULL,
-  content_types = c("live", "video", "short")
+  content_types = c("live", "video", "short"),
+  include_reports = TRUE
 ) {
   panel <- build_bundle_e_long_panel(
     files = talent_files,
@@ -39,6 +40,14 @@ dashboard_build_lifecycle_data <- function(
       content_type = .x
     )
   )
+
+  if (!include_reports) {
+    return(list(
+      video_summary = video_summary,
+      type_curves = type_curves,
+      leaders = build_bundle_e_leaders(video_summary)
+    ))
+  }
 
   list(
     panel = panel,

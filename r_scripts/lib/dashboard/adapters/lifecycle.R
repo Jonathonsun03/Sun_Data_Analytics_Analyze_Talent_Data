@@ -50,7 +50,7 @@ dashboard_lifecycle_recent_vs_lifetime_plot <- function(dashboard_data, talent) 
     return(dashboard_empty_state("Lifecycle data is unavailable for the active filters."))
   }
 
-  dashboard_lifecycle_ggplotly(
+  widget <- dashboard_lifecycle_ggplotly(
     dashboard_lifecycle_card_ggplot(
       plot_bundle_e_recent_vs_lifetime_rate(dashboard_data$lifecycle$video_summary, talent)
     ),
@@ -60,6 +60,7 @@ dashboard_lifecycle_recent_vs_lifetime_plot <- function(dashboard_data, talent) 
     tickangle = -35,
     legend_title = "Shape = content type; point size = latest views"
   )
+  dashboard_compact_momentum(widget)
 }
 
 dashboard_lifecycle_topic_longevity_plot <- function(dashboard_data, talent) {
@@ -131,7 +132,7 @@ dashboard_lifecycle_type_age_curve_plot <- function(dashboard_data, talent, cont
     tools::toTitleCase(content_type)
   )
 
-  dashboard_lifecycle_ggplotly(
+  widget <- dashboard_lifecycle_ggplotly(
     dashboard_lifecycle_card_ggplot(
       plot_bundle_e_type_age_curve_comparison(
         curve_df,
@@ -144,4 +145,6 @@ dashboard_lifecycle_type_age_curve_plot <- function(dashboard_data, talent, cont
     compact = TRUE,
     tickangle = -35
   )
+  widget$x$data <- lapply(widget$x$data, dashboard_curve_hover)
+  widget
 }

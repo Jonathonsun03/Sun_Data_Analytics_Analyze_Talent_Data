@@ -10,7 +10,8 @@ build_creator_dashboard_data <- function(
   content_types = c("live", "video", "short"),
   reference_day = "Monday",
   min_topic_n = 3,
-  top_n_videos = 20
+  top_n_videos = 20,
+  include_lifecycle_reports = TRUE
 ) {
   data_source <- match.arg(tolower(data_source), c("unified_db", "datalake", "staging"))
   if (identical(data_source, "unified_db")) {
@@ -125,7 +126,8 @@ build_creator_dashboard_data <- function(
       talent_folder = talent_folder,
       start_date = start_date,
       end_date = end_date,
-      content_types = content_types
+      content_types = content_types,
+      include_reports = include_lifecycle_reports
     ),
     NULL
   )

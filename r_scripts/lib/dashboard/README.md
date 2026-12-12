@@ -19,6 +19,39 @@ Adapters may select data, handle dashboard empty states, and apply
 dashboard-specific Plotly or card formatting, but should not become a second
 plot library.
 
+## Creator Performance and Content Strategy
+
+The Shiny entrypoint `r_scripts/notebooks/dashboards/talent_dashboard/dashboard.qmd`
+passes `include_lifecycle_reports = FALSE` to `build_creator_dashboard_data()`.
+This keeps the video summary, age curves and recommendation leaders. It avoids
+retaining the long panel and computing unused report summaries. Other callers
+default to the full result. The shared assembly function keeps the existing
+report interface so the interactive and standalone workflows use the same
+snapshot selection and definitions.
+
+- `adapters/lifecycle_payload.R` groups compatible momentum markers within a
+  panel and legend group, preserving per-point sizes and tooltip text. Age
+  curves use a Plotly hover template only when the original suffix can be
+  reconstructed from whole-number coordinates and the group name.
+- `adapters/content_selection.R` builds lazy topic and tag reactives from one
+  prepared video table. Instantiate `dashboard_strategy_selections()` in the
+  session with the authorized applied-data reactive. Changing a dropdown
+  filters existing rows. Applying a new dataset invalidates both results.
+- Run `Rscript --vanilla r_scripts/tests/test_dashboard_plot_performance.R`
+  from the repository root. Also check `test_dashboard_access.R`,
+  `test_dashboard_snapshot_filter.R` and `test_bundle_e_video_summary.R` in
+  the same directory. Compare marker sizes and legends, curve hover text and
+  both selector tables before and after changing the applied window.
+
+For a client release, verify the running service and checkout against the
+client URL. The CT 105 reference in `py_scripts/lib/talent_lifecycle/README.md`
+is historical deployment context. Establish the running revision and rollback
+point first. Ship the Shiny source, its includes and the complete matching
+library tree, including both new adapters referenced by `load.R`. Re-render
+through the existing Quarto service. Verify access and the two tabs through
+the authenticated client route with a large permitted history. Publishing
+the standalone HTML does not update Shiny.
+
 `metrics/viewer_activity.R` contains viewer-chat summaries that are not tied to
 one dashboard: talent-level engagement counts, video activity summaries, and
 participant tables. Other analysis workflows may source these functions.
