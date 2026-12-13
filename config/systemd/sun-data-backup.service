@@ -1,0 +1,11 @@
+[Unit]
+Description=Encrypted talent and DuckDB backup
+OnFailure=sun-data-backup-alert.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data
+ExecStart=%h/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data/.venv/bin/python -Bu -m py_scripts.run.backup_talent
+Nice=10
+UMask=0077
+TimeoutStartSec=2h

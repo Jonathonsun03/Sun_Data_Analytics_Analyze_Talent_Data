@@ -850,6 +850,7 @@ source(
 )
 
 load_repo_env()
+source(here::here("r_scripts", "lib", "dashboard", "data", "backup_status.R"))
 raw_admin_database_path <- talent_lakehouse_db_path()
 admin_database_path <- raw_admin_database_path
 admin_run_root <- classification_admin_resolve_run_root()
@@ -1335,7 +1336,8 @@ tags$div(
       "Talent Controls" = "talent_controls",
       "Transcript Processes" = "transcripts",
       "Transcript Lookup" = "transcript_lookup",
-      "Pipeline Activity" = "activity"
+      "Pipeline Activity" = "activity",
+      "Backups" = "backups"
     ),
     selected = "summary"
   ),
@@ -1474,6 +1476,15 @@ tags$div(
           )
         )
       )
+    )
+  ),
+  admin_view_panel(
+    "processing_admin_view",
+    "backups",
+    admin_panel(
+      "Daily backups",
+      "Encrypted copies include DuckDB, raw analytics, chat, subtitles, research files and configuration.",
+      uiOutput("backup_summary")
     )
   ),
   admin_view_panel(
@@ -1634,6 +1645,30 @@ tags$div(
 #| context: server
 #| include: false
 
+
+output$backup_summary <- renderUI({
+  input$refresh_dashboard
+  invalidateLater(60000, session)
+  path <- file.path(dirname(get_datalake_root()), "Processed", "Logs", "talent-backup.json")
+  status <- admin_backup_status(path)
+  if (is.null(status)) return(tags$p("Backup status unavailable. Check the analytics host."))
+  tags$div(
+    tags$div(
+      class = "admin-metric-grid",
+      raw_admin_value_box("Latest attempt", status$state),
+      raw_admin_value_box("Last checked snapshot", status$snapshot),
+      raw_admin_value_box("Last successful backup", status$success),
+      raw_admin_value_box("Next scheduled run", status$next_run)
+    ),
+    admin_card(
+      "Recovery and retention",
+      tags$p(tags$strong("Last full restore test · "), status$restore),
+      tags$p(tags$strong("Retention · "), status$policy, " (", status$retention, ")"),
+      tags$p("A repository check verifies metadata. A restore test also opens the database and checks raw files."),
+      tags$small(status$mode, " attempt · Status updated ", status$updated)
+    )
+  )
+})
 
 talent_control_server(input, output, session, raw_admin_database_path)
 

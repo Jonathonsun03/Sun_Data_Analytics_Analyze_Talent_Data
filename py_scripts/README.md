@@ -302,3 +302,96 @@ the Creator Dashboard and subtitle publisher. See
 [the pilot client notes](../r_scripts/lib/duckdb/README.md) for constraints.
 A failed check must stop the trial. Do not reuse its client credentials or
 route scheduled jobs through it.
+
+## Daily talent backup
+
+The analytics user timer `sun-data-backup.timer` starts a one-shot job at
+00:30 UTC. User lingering is enabled. There is no catch-up during ingestion.
+An offline host can miss a run. Check the age on Processing → Backups.
+The systemd files live under `config/systemd/`. To install from the project root
+on the configured host with an existing repository and credentials, run
+
+```bash
+cp config/systemd/sun-data-backup* ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now sun-data-backup.timer
+systemctl --user list-timers sun-data-backup.timer
+journalctl --user -u sun-data-backup.service -u sun-data-backup-alert.service
+```
+
+For a manual retry use `systemctl --user start --no-block sun-data-backup.service`.
+Check the journal for the snapshot ID and terminal result. A manual start does
+not prove the timer fired. A failed or deferred service triggers a local
+journal alert, FAILED timestamp and dashboard update. Compare FAILED and SUCCESS
+timestamps in `~/.local/state/sun-talent-backup/`. No external messages are sent.
+
+`lib/talent_backup.py` holds a nonblocking file lock, checks worker state,
+and copies databases under DuckDB reader locks. Immediately before lakehouse
+capture it defers if a configured ingestion, classification or subtitle timer
+is due within five minutes. A manually started writer can still conflict
+during the copy. Retry deferred runs after the writer finishes. The primary copy uses a private
+temporary directory on /tmp to limit contention on the system disk. Keep
+space for the database plus 1 GiB there, 12 GiB under home and 35 GiB on
+staging. The job checks the expected SMB mount and pinned repository. This
+cannot verify the remote physical disk. Pause the timer before planned storage
+changes. Never initialize a replacement in response to a missing mount.
+
+`lib/backup_status.py` publishes operational metadata in
+`Processed/Logs/talent-backup.json`. After a verified full restore, the
+operator records its snapshot ID in the private state file `verified-full`.
+Until then retention is previewed. After a successful full backup and
+repository check the enabled policy retains seven daily, four weekly and
+three monthly points per host for the talent tag. These periods can overlap.
+Restic prunes unreferenced data and rechecks the repository. The separate
+lakehouse tag is outside this expiration policy. Encryption does not prevent
+a writer with share access from deleting the repository.
+
+### Foreground backup and recovery
+
+Append `--lakehouse-only` for a standalone unified DuckDB snapshot tagged
+`lakehouse`. This omits all other databases, files and configuration. The
+default full snapshot uses the separate `talent` tag.
+
+From the repository root in a quiet window (suggested 00:30 UTC), run
+`.venv/bin/python -B -m py_scripts.run.backup_talent`. Keep the terminal open.
+The foreground runner uses `lib/talent_backup.py` and Debian Restic 0.18.0
+installed at `.venv/bin/restic`. It checks the analytics machine's CIFS mount
+and repository identity. It cannot verify the Pi's physical backing disk.
+Busy workers, locks, WAL files and failed checks require investigation or a
+later retry. Never delete a WAL to enable capture.
+
+The existing repository requires its original password under
+`~/.local/state/sun-talent-backup/password`. Store a separate secure copy
+outside this machine. The encrypted snapshot includes both local project
+config directories and environment files, Talent_data, Processed, Company_data
+and Reports. It skips control locks, authorization URL logs and live DuckDB
+files. Read-locked database copies appear under the snapshot's temporary
+`sun-talent-backup/<random>/` or `tmp/talent-db-<random>/` tree, under
+`Talent_data/Data_lakehouse/` for the primary database. The first full
+snapshot used the former location for all databases.
+Other files are read during transfer without a cross-file transaction.
+External credential stores, cloud state and CT 106 are outside this backup.
+
+Record the successful snapshot ID. A partial run may also create a snapshot.
+Use that confirmed ID for recovery into a new private location with ample space.
+
+```bash
+export RESTIC_REPOSITORY=/mnt/staging/backup/talent-restic
+export RESTIC_PASSWORD_FILE="$HOME/.local/state/sun-talent-backup/password"
+export GODEBUG=asyncpreemptoff=1
+.venv/bin/restic snapshots
+.venv/bin/restic check --read-data
+dest=$(mktemp -d "$HOME/talent-restore.XXXXXXXX")
+.venv/bin/restic restore "${SNAPSHOT_ID:?set the checked ID}" --verify --target "$dest"
+# Full snapshots only
+.venv/bin/python -B -m py_scripts.run.verify_talent_restore "$dest"
+```
+
+Reconcile the isolated database copies with their matching paths only in
+the restore tree. Verify raw checksums and database evidence before recovery.
+`lib/backup_evidence.py` compares five table schemas and counts plus three
+latest timestamps to the evidence recorded during the locked capture.
+Raw verification compares SHA-256 by path with the current raw_data,
+Chat/Original and Subtitles/Original trees including failure logs. Investigate
+differences from later ingestion separately. Restores contain sensitive data.
+Keep them private and never overwrite production during validation.

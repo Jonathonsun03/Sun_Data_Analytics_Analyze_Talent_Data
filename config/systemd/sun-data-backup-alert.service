@@ -1,0 +1,9 @@
+[Unit]
+Description=Report missed talent backup
+
+[Service]
+WorkingDirectory=%h/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data
+Type=oneshot
+ExecStart=/usr/bin/logger -p user.err -t sun-data-backup "Talent backup failed or deferred. Check journalctl --user -u sun-data-backup.service"
+ExecStart=/usr/bin/touch %h/.local/state/sun-talent-backup/FAILED
+ExecStart=%h/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data/.venv/bin/python -B -c "from py_scripts.lib.backup_status import publish; publish(result='Failed or deferred')"

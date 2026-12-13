@@ -20,7 +20,7 @@ administrative view is shown at a time:
 - **Data** contains Summary, Health Checks, Coverage, Explore Relations, and
   Descriptive Profiles.
 - **Processing** contains Summary, Transcript Processes, Transcript Lookup, and
-  Pipeline Activity.
+  Pipeline Activity and Backups.
 - **Classification** contains Summary, Runs, Results, and Topics & Tags.
 
 The Summary view in each domain is deliberately concise. Detailed tables,
@@ -183,3 +183,14 @@ control directory, through the Python writer, when `TALENT_CONTROL_UI_ENABLED=tr
 See `py_scripts/lib/talent_lifecycle/README.md` for deployment steps and limits.
 The UI reports requested policy; it does not claim that every remote job has
 acknowledged a pause. There is no data-deletion action.
+
+## Backups
+
+Processing → Backups reads the sanitized `Processed/Logs/talent-backup.json`
+beside the configured Talent_data directory. The R helper in
+`r_scripts/lib/dashboard/data/backup_status.R` needs no SMB access or credentials.
+The panel refreshes every minute while visible. The next run is the timer
+value observed at publication. An elapsed time requires an updated status.
+A running job older than two hours or a report older than 26 hours is stale.
+A separate restore test covers the snapshot named in the recovery card.
+See [backup and recovery operations](../../../../../py_scripts/README.md#daily-talent-backup).
