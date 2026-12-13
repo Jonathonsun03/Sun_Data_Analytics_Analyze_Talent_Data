@@ -10,13 +10,8 @@ from py_scripts.lib.utils.paths import processed_root
 
 
 @contextmanager
-def demo_service(extension: Path, port: int):
-    """Yield the owning connection and private settings for child processes."""
-    import duckdb
-
-    if duckdb.__version__ != "2.0.1" or not 1024 <= port <= 65535:
-        raise ValueError("Expected DuckDB 2.0.1 and an unprivileged port")
-    extension = extension.resolve(strict=True)
+def demo_files():
+    """Keep both disposable copies until recovery checks finish."""
     source = processed_root() / "Dashboard_demo" / "JohnnySuncakes_demo.duckdb"
     if source.is_symlink() or Path(f"{source}.wal").exists():
         raise ValueError("Use the closed, standalone synthetic fixture")
@@ -24,16 +19,28 @@ def demo_service(extension: Path, port: int):
         db = Path(folder) / "pilot.duckdb"
         shutil.copyfile(source, db)
         shutil.copyfile(db, db.with_name("baseline.duckdb"))
-        with duckdb.connect(str(db), config={"threads": 2}) as owner:
-            if owner.execute("SELECT talent_code FROM catalog.talents").fetchall() != [
-                ("DEMO_JOHNNY",)
-            ]:
-                raise ValueError("Expected only the synthetic demo talent")
-            owner.execute("LOAD '" + str(extension).replace("'", "''") + "'")
-            token = secrets.token_hex(24)
-            uri = f"quack:127.0.0.1:{port}"
-            owner.execute(f"CALL quack_serve('{uri}', token='{token}')").fetchall()
-            try:
-                yield owner, dict(QPORT=str(port), QTOKEN=token, QEXT=str(extension)), db
-            finally:
-                owner.execute(f"CALL quack_stop('{uri}')").fetchall()
+        yield db
+
+
+@contextmanager
+def demo_service(extension: Path, port: int, db: Path):
+    import duckdb
+
+    if duckdb.__version__ != "2.0.1" or not 1024 <= port <= 65535:
+        raise ValueError("Expected DuckDB 2.0.1 and an unprivileged port")
+    if db.name != "pilot.duckdb" or db.is_symlink() or not db.is_file():
+        raise ValueError("Expected the disposable pilot copy")
+    extension = extension.resolve(strict=True)
+    with duckdb.connect(str(db), config={"threads": 2}) as owner:
+        if owner.execute("SELECT talent_code FROM catalog.talents").fetchall() != [
+            ("DEMO_JOHNNY",)
+        ]:
+            raise ValueError("Expected only the synthetic demo talent")
+        owner.execute("LOAD '" + str(extension).replace("'", "''") + "'")
+        token = secrets.token_hex(24)
+        uri = f"quack:127.0.0.1:{port}"
+        owner.execute(f"CALL quack_serve('{uri}', token='{token}')").fetchall()
+        try:
+            yield owner, dict(QPORT=str(port), QTOKEN=token, QEXT=str(extension)), db
+        finally:
+            owner.execute(f"CALL quack_stop('{uri}')").fetchall()

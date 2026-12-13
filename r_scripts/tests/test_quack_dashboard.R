@@ -7,6 +7,16 @@ source("r_scripts/lib/dashboard/load.R")
 source("r_scripts/lib/duckdb/quack_client.R")
 path <- commandArgs(trailingOnly = TRUE)[[1]]
 stopifnot(basename(path) == "pilot.duckdb", file.exists(path))
+if ("--offline" %in% commandArgs(trailingOnly = TRUE)) {
+  result <- tryCatch(dashboard_connect_reader(path), error = base::identity)
+  stopifnot(
+    inherits(result, "error"),
+    grepl("Could not attach the local Quack service", conditionMessage(result), fixed = TRUE)
+  )
+  message("Dashboard refused a direct open after service loss.")
+  quit(save = "no", status = 0L)
+}
+
 exercise_client <- function() {
   con <- quack_client(Sys.getenv("QPORT"), Sys.getenv("QTOKEN"), Sys.getenv("QEXT"))
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE))

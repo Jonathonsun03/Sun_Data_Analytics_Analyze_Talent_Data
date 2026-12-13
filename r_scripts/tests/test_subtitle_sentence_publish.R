@@ -165,6 +165,7 @@ assert_equal(
 # Read published results through the same attached catalog mode as the dashboard.
 if (inherits(con, "SdaQuackConnection")) {
   source("r_scripts/tests/quack_publication_checks.R")
+  sentences <- check_filtered_publication(con, raw_units, blocks, sentences)
   check_quack_replacement(con, first_publish$sentence_rows)
   DBI::dbDisconnect(con, shutdown = TRUE)
   con <- dashboard_connect_reader(Sys.getenv("SDA_QUACK_PILOT_DB"))
