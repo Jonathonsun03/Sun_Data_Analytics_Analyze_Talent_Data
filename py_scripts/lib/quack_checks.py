@@ -3,7 +3,10 @@
 import os
 import subprocess
 
-from py_scripts.lib.quack_pilot import pilot_reader
+import sys
+from time import monotonic
+
+from py_scripts.lib.lakehouse_connection import connect_lakehouse
 
 
 def run_client(settings, script, *args):
@@ -19,21 +22,18 @@ def run_client(settings, script, *args):
 
 
 def verify_service(owner, settings, db):
+    settings = dict(settings, SDA_QUACK_PILOT_DB=str(db), PILOT_PYTHON=sys.executable)
     owner.execute("CREATE TABLE main.pilot_tx (i INTEGER PRIMARY KEY)")
     owner.execute("BEGIN")
     try:
         owner.execute("INSERT INTO main.pilot_tx VALUES (1)")
-        run_client(dict(settings, SDA_QUACK_PILOT_DB=str(db)), "test_quack_dashboard", str(db))
+        run_client(settings, "test_quack_dashboard", str(db))
     except BaseException:
         owner.execute("ROLLBACK")
         raise
     owner.execute("COMMIT")
     run_client(settings, "test_subtitle_sentence_publish", "--quack-pilot")
-    with pilot_reader(settings) as reader:
-        values = reader.execute("SELECT i FROM main.pilot_tx ORDER BY i").fetchall()
-        if reader.execute("SELECT count(*) FROM catalog.videos").fetchone() != (180,):
-            raise AssertionError("Python client could not read the synthetic catalog")
-    if values != [(1,), (3,)] or owner.execute("FROM main.pilot_tx ORDER BY i").fetchall() != values:
+    if owner.execute("FROM main.pilot_tx ORDER BY i").fetchall() != [(1,), (3,)]:
         raise AssertionError("Remote rollback or concurrent insert did not persist correctly")
     result = owner.execute("""
         SELECT (SELECT count(*) FROM text.subtitle_sentence_units),
@@ -48,3 +48,18 @@ def verify_service(owner, settings, db):
     finally:
         owner.execute("ROLLBACK")
     print("Owner confirmed rollback, concurrent commits and idempotent subtitle publication.")
+
+
+if __name__ == "__main__":
+    # Invoked by the R writer before it rolls back the uncommitted delete.
+    start = monotonic()
+    with connect_lakehouse(os.environ["SDA_QUACK_PILOT_DB"]) as reader:
+        opened = monotonic()
+        count = reader.execute("SELECT count(*) FROM text.subtitle_sentence_units").fetchone()
+        videos = reader.execute("SELECT count(*) FROM catalog.videos").fetchone()
+        values = reader.execute("SELECT i FROM main.pilot_tx ORDER BY i").fetchall()
+        if values != [(1,), (3,)]:
+            raise AssertionError("Python reader saw incorrect committed transactions")
+        if count != (2,) or videos != (180,):
+            raise AssertionError(f"Unexpected committed rows: {count}, {videos}")
+        print(f"Python read 2 sentences and 180 videos. Open {opened-start:.3f}s, queries {monotonic()-opened:.3f}s")

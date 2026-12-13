@@ -1,6 +1,7 @@
 """Open a local lakehouse connection. Callers own transactions and cleanup."""
 
 import logging
+import os
 import re
 import time
 from pathlib import Path
@@ -11,6 +12,12 @@ _LOG = logging.getLogger(__name__)
 def connect_lakehouse(database_path: Path | str, *, read_only: bool = True):
     """Retry brief file contention only while opening a read-only connection."""
     import duckdb
+
+    pilot = os.getenv("SDA_QUACK_PILOT_DB")
+    if pilot:
+        if str(database_path) != pilot or Path(pilot).name != "pilot.duckdb":
+            raise ValueError("Unexpected database in isolated Quack pilot")
+        return _connect_pilot(read_only)
 
     for delay in (0.1, 0.2, 0.4, 0):
         try:
@@ -23,3 +30,26 @@ def connect_lakehouse(database_path: Path | str, *, read_only: bool = True):
             if not delay:
                 raise
             time.sleep(delay)
+
+
+def _connect_pilot(read_only):
+    import duckdb
+
+    port = int(os.environ["QPORT"])
+    token = os.environ["QTOKEN"]
+    if len(token) != 48 or not all(c in "0123456789abcdef" for c in token):
+        raise ValueError("Invalid pilot token")
+    client = duckdb.connect(":memory:")
+    try:
+        client.execute("LOAD '" + os.environ["QEXT"].replace("'", "''") + "'")
+        try:
+            client.execute(f"ATTACH 'quack:127.0.0.1:{port}' AS remote (TOKEN '{token}')")
+        except duckdb.Error:
+            raise RuntimeError("Could not attach the pilot database") from None
+        client.execute("CONNECT remote")
+        if read_only:
+            client.execute("BEGIN TRANSACTION READ ONLY")
+        return client
+    except BaseException:
+        client.close()
+        raise

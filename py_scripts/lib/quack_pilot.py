@@ -37,22 +37,3 @@ def demo_service(extension: Path, port: int):
                 yield owner, dict(QPORT=str(port), QTOKEN=token, QEXT=str(extension)), db
             finally:
                 owner.execute(f"CALL quack_stop('{uri}')").fetchall()
-
-@contextmanager
-def pilot_reader(settings):
-    """Use a separate Python client connection with a server-side read transaction."""
-    import duckdb
-
-    port = int(settings["QPORT"])
-    token = settings["QTOKEN"]
-    if len(token) != 48 or not all(c in "0123456789abcdef" for c in token):
-        raise ValueError("Invalid pilot token")
-    with duckdb.connect(":memory:") as client:
-        client.execute("LOAD '" + settings["QEXT"].replace("'", "''") + "'")
-        try:
-            client.execute(f"ATTACH 'quack:127.0.0.1:{port}' AS remote (TOKEN '{token}')")
-        except duckdb.Error:
-            raise RuntimeError("Could not attach the pilot database") from None
-        client.execute("CONNECT remote")
-        client.execute("BEGIN TRANSACTION READ ONLY")
-        yield client

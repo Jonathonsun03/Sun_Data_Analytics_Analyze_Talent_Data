@@ -79,8 +79,10 @@ assert_true(
 
 database_path <- tempfile("subtitle-sentence-publish-", fileext = ".duckdb")
 con <- if (identical(commandArgs(trailingOnly = TRUE), "--quack-pilot")) {
-  source("r_scripts/lib/duckdb/quack_client.R")
-  quack_client(Sys.getenv("QPORT"), Sys.getenv("QTOKEN"), Sys.getenv("QEXT"), server_sql = TRUE)
+  source("r_scripts/lib/duckdb/db_connect.R")
+  pilot <- Sys.getenv("SDA_QUACK_PILOT_DB")
+  stopifnot(nzchar(pilot))
+  duckdb_connect(db_path = pilot, read_only = FALSE)
 } else {
   DBI::dbConnect(duckdb::duckdb(), dbdir = database_path)
 }
@@ -165,7 +167,7 @@ if (inherits(con, "SdaQuackConnection")) {
   source("r_scripts/tests/quack_publication_checks.R")
   check_quack_replacement(con, first_publish$sentence_rows)
   DBI::dbDisconnect(con, shutdown = TRUE)
-  con <- quack_client(Sys.getenv("QPORT"), Sys.getenv("QTOKEN"), Sys.getenv("QEXT"), read_only = TRUE)
+  con <- dashboard_connect_reader(Sys.getenv("SDA_QUACK_PILOT_DB"))
 }
 persisted <- load_published_subtitle_sentences(
   con,

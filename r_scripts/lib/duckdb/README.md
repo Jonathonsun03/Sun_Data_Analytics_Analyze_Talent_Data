@@ -9,8 +9,9 @@ to exercise the alternative path without opening the live lakehouse.
 ## Quack 2.0.1 checks
 
 The Python owner passes a loopback port, one temporary token and a signed
-extension location to its R children. The dashboard test explicitly loads
-`quack_client.R` and sets the temporary path through `SDA_QUACK_PILOT_DB`.
+extension location to its R children. The runner sets `SDA_QUACK_PILOT_DB` to the temporary
+path. Both the dashboard reader and subtitle writer use `duckdb_connect()`,
+which loads `quack_client.R` only for that pilot.
 A different requested path fails closed. No client configuration belongs
 in the repository environment file.
 

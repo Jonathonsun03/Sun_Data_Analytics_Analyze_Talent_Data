@@ -6,7 +6,10 @@ check_quack_replacement <- function(con, sentence_rows) {
   DBI::dbExecute(con, "DELETE FROM text.subtitle_sentence_units WHERE video_id = 'video-1'")
   assert_equal(DBI::dbGetQuery(con, "SELECT count(*) n FROM text.subtitle_sentence_units")$n,
                0, "Writer did not see its own delete")
-  observer <- quack_client(Sys.getenv("QPORT"), Sys.getenv("QTOKEN"), Sys.getenv("QEXT"), read_only = TRUE)
+  # Read from another process while the publisher sees an empty table.
+  status <- system2(Sys.getenv("PILOT_PYTHON"), c("-B", "-m", "py_scripts.lib.quack_checks"), timeout = 30)
+  stopifnot(status == 0L)
+  observer <- dashboard_connect_reader(Sys.getenv("SDA_QUACK_PILOT_DB"))
   assert_equal(DBI::dbGetQuery(observer, "SELECT count(*) n FROM text.subtitle_sentence_units")$n,
                2, "Another session saw a partial publication")
   DBI::dbDisconnect(observer, shutdown = TRUE)

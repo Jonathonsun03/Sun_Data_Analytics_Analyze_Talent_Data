@@ -294,7 +294,10 @@ The second copy supplies a direct reference. The runner accepts no live
 database path. The service and both copies last for one invocation.
 
 `lib/quack_checks.py` starts independent R clients via Rscript and verifies
-committed results from the owner and a Python client. The R tests exercise
+committed results from the owner and a Python client. During an uncommitted
+subtitle deletion, the R writer starts a Python reader through
+`connect_lakehouse()`. Only the runner's children receive `SDA_QUACK_PILOT_DB`.
+The helper rejects other targets in this mode and never retries against disk. The R tests exercise
 the Creator Dashboard and subtitle publisher. See
 [the pilot client notes](../r_scripts/lib/duckdb/README.md) for constraints.
 A failed check must stop the trial. Do not reuse its client credentials or
