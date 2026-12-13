@@ -83,6 +83,12 @@ duckdb_lock_owner <- function(error) {
 
 # Retry only opening a reader. Never replay queries or publication callbacks.
 dashboard_connect_reader <- function(database_path) {
+  # Only the disposable pilot runner sets this path in its R child.
+  pilot <- Sys.getenv("SDA_QUACK_PILOT_DB")
+  if (nzchar(pilot)) {
+    if (!identical(database_path, pilot)) stop("Unexpected database in isolated dashboard pilot.")
+    return(quack_client(Sys.getenv("QPORT"), Sys.getenv("QTOKEN"), Sys.getenv("QEXT"), read_only = TRUE))
+  }
   for (delay in c(0.1, 0.2, 0.4, 0)) {
     con <- tryCatch(
       duckdb_connect(db_path = database_path, read_only = TRUE),

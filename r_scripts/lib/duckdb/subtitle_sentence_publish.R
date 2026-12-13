@@ -377,8 +377,14 @@ prepare_subtitle_reconstruction_records <- function(
 }
 
 subtitle_sentence_register_frame <- function(con, name, frame) {
+  if (inherits(con, "SdaQuackConnection")) return(quack_stage_frame(con, name, frame))
   duckdb::duckdb_register(con, name, as.data.frame(frame))
   invisible(TRUE)
+}
+
+subtitle_sentence_unregister_frame <- function(con, name) {
+  if (inherits(con, "SdaQuackConnection")) return(quack_drop_frame(con, name))
+  duckdb::duckdb_unregister(con, name)
 }
 
 publish_subtitle_reconstruction <- function(
@@ -457,7 +463,7 @@ publish_subtitle_reconstruction <- function(
         con,
         "INSERT INTO text.subtitle_sentence_units SELECT * FROM subtitle_sentence_publish_rows"
       )
-      duckdb::duckdb_unregister(con, "subtitle_sentence_publish_rows")
+      subtitle_sentence_unregister_frame(con, "subtitle_sentence_publish_rows")
 
       subtitle_sentence_register_frame(con, "subtitle_block_publish_rows", checkpoint_rows)
       DBI::dbExecute(
@@ -477,7 +483,7 @@ publish_subtitle_reconstruction <- function(
            updated_at = excluded.updated_at,
            completed_at = excluded.completed_at"
       )
-      duckdb::duckdb_unregister(con, "subtitle_block_publish_rows")
+      subtitle_sentence_unregister_frame(con, "subtitle_block_publish_rows")
 
       DBI::dbExecute(
         con,
@@ -494,11 +500,11 @@ publish_subtitle_reconstruction <- function(
         try(DBI::dbRollback(con), silent = TRUE)
       }
       try(
-        duckdb::duckdb_unregister(con, "subtitle_sentence_publish_rows"),
+        subtitle_sentence_unregister_frame(con, "subtitle_sentence_publish_rows"),
         silent = TRUE
       )
       try(
-        duckdb::duckdb_unregister(con, "subtitle_block_publish_rows"),
+        subtitle_sentence_unregister_frame(con, "subtitle_block_publish_rows"),
         silent = TRUE
       )
       try(

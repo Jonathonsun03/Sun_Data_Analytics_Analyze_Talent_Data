@@ -274,3 +274,28 @@ failures propagate immediately. The helper never repeats SQL or commits.
 The ingestion repository still owns its separate schema initialization.
 Run `.venv/bin/python -m unittest py_scripts.tests.test_lakehouse_connection`
 to exercise independent readers against a temporary writer.
+
+## Isolated service pilot
+
+Run from the repository root. Use an isolated Python environment with DuckDB
+2.0.1, an R library with duckdb 2.0.1 and the dashboard dependencies, and a
+matching signed Quack extension. The standard workflow remains on its existing
+versions. Load the extension in a separate environment with DuckDB's
+`INSTALL quack` and pass the resulting extension file to the runner.
+
+```bash
+python -m py_scripts.run.check_quack_concurrency --extension "$QUACK_EXTENSION"
+```
+
+`lib/quack_pilot.py` copies the closed JohnnySuncakes fixture from the
+configured Processed tree into private temporary storage and starts a
+token-authenticated loopback owner on port 19495 (override with `--port`).
+The second copy supplies a direct reference. The runner accepts no live
+database path. The service and both copies last for one invocation.
+
+`lib/quack_checks.py` starts independent R clients via Rscript and verifies
+committed results from the owner and a Python client. The R tests exercise
+the Creator Dashboard and subtitle publisher. See
+[the pilot client notes](../r_scripts/lib/duckdb/README.md) for constraints.
+A failed check must stop the trial. Do not reuse its client credentials or
+route scheduled jobs through it.

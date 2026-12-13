@@ -78,7 +78,12 @@ assert_true(
 )
 
 database_path <- tempfile("subtitle-sentence-publish-", fileext = ".duckdb")
-con <- DBI::dbConnect(duckdb::duckdb(), dbdir = database_path)
+con <- if (identical(commandArgs(trailingOnly = TRUE), "--quack-pilot")) {
+  source("r_scripts/lib/duckdb/quack_client.R")
+  quack_client(Sys.getenv("QPORT"), Sys.getenv("QTOKEN"), Sys.getenv("QEXT"), server_sql = TRUE)
+} else {
+  DBI::dbConnect(duckdb::duckdb(), dbdir = database_path)
+}
 on.exit({
   DBI::dbDisconnect(con, shutdown = TRUE)
   unlink(database_path)
@@ -155,6 +160,13 @@ assert_equal(
   "Completed pipeline runs were not recorded"
 )
 
+# Read published results through the same attached catalog mode as the dashboard.
+if (inherits(con, "SdaQuackConnection")) {
+  source("r_scripts/tests/quack_publication_checks.R")
+  check_quack_replacement(con, first_publish$sentence_rows)
+  DBI::dbDisconnect(con, shutdown = TRUE)
+  con <- quack_client(Sys.getenv("QPORT"), Sys.getenv("QTOKEN"), Sys.getenv("QEXT"), read_only = TRUE)
+}
 persisted <- load_published_subtitle_sentences(
   con,
   video_id = "video-1",
