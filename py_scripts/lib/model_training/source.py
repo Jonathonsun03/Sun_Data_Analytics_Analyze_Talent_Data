@@ -3,6 +3,7 @@
 import json
 from collections import defaultdict
 
+from py_scripts.lib.lakehouse_connection import connect_lakehouse
 from py_scripts.lib.qualitative_coding.text import squish
 from py_scripts.lib.talent_lifecycle.policy import require_allowed
 from py_scripts.lib.utils.paths import qualitative_batch_runs_root, unified_database_path
@@ -24,9 +25,7 @@ def require_study_allowed():
 
 
 def published_reference():
-    import duckdb
-
-    with duckdb.connect(str(unified_database_path()), read_only=True) as con:
+    with connect_lakehouse(unified_database_path()) as con:
         require_study_allowed()
         result = con.execute(
             """

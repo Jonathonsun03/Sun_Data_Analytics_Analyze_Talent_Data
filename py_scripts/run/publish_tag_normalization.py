@@ -9,7 +9,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-import duckdb
 import pandas as pd
 
 
@@ -18,6 +17,7 @@ REPO_ROOT = next(
 )
 sys.path.insert(0, str(REPO_ROOT))
 
+from py_scripts.lib.lakehouse_connection import connect_lakehouse
 from py_scripts.lib.tag_normalization import build_tag_mapping
 from py_scripts.lib.utils.paths import unified_database_path
 from py_scripts.lib.utils.sql_queries import load_sql_query
@@ -68,7 +68,7 @@ def mapping_checksum(mapping: pd.DataFrame, config: dict[str, object]) -> str:
 def main() -> None:
     args = parse_args()
     db_path = args.db_path or unified_database_path()
-    con = duckdb.connect(str(db_path), read_only=not args.execute)
+    con = connect_lakehouse(db_path, read_only=not args.execute)
     try:
         source = con.execute(
             load_sql_query("unified_db", "normalization", "current_title_tags.sql")

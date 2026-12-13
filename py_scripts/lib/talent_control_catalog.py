@@ -2,14 +2,13 @@
 
 import re
 
+from py_scripts.lib.lakehouse_connection import connect_lakehouse
 from py_scripts.lib.talent_lifecycle.policy import CODE_PATTERN
 
 
 def read_catalog(database_path):
     """Return codes, channel IDs and exact aliases from the existing DuckDB catalog."""
-    import duckdb
-
-    with duckdb.connect(str(database_path), read_only=True) as connection:
+    with connect_lakehouse(database_path) as connection:
         talents = connection.execute(
             "SELECT talent_code, talent_name FROM catalog.talents ORDER BY talent_code"
         ).fetchall()

@@ -263,3 +263,14 @@ The shared policy and atomic writer live in `lib/talent_lifecycle/`; read its
 README for deployment, coverage, and limits. The internal admin dashboard uses
 `run/talent_control.py`. Archive and processing pause are separate; removal is
 a later explicitly scoped operation. No production switch is enabled by default.
+
+## Local lakehouse connections
+
+Use `py_scripts.lib.lakehouse_connection.connect_lakehouse(path)` with the
+existing path resolver and a context manager. The default is read-only.
+Only a conflicting file lock during a reader open triggers retries (100, 200
+and 400 ms). A publisher must explicitly pass `read_only=False`. Writer
+failures propagate immediately. The helper never repeats SQL or commits.
+The ingestion repository still owns its separate schema initialization.
+Run `.venv/bin/python -m unittest py_scripts.tests.test_lakehouse_connection`
+to exercise independent readers against a temporary writer.

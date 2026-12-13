@@ -11,6 +11,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable
 
+from py_scripts.lib.lakehouse_connection import connect_lakehouse
+
 
 TALENT_CODE_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$")
 
@@ -129,14 +131,13 @@ def display_name_from_duckdb(value: str) -> str:
 
 def read_duckdb_catalog(database_path: Path) -> tuple[DuckDbTalent, ...]:
     try:
-        import duckdb
+        connection = connect_lakehouse(database_path)
     except ImportError as error:
         raise RuntimeError(
             "DuckDB support is not installed. Run "
             "`.venv/bin/python -m pip install -r py_scripts/requirements.txt`."
         ) from error
 
-    connection = duckdb.connect(str(database_path), read_only=True)
     try:
         rows = connection.execute(
             """
