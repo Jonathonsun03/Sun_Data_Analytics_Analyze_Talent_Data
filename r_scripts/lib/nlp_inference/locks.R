@@ -43,7 +43,7 @@ inference_machine_save_owner <- function(config, batch_token) {
 
 
 inference_machine_recover <- function(config) {
-  if (!dir.exists(config$lock_path)) return(invisible(NULL))
+  if (!dir.exists(config$lock_path)) return(invisible(FALSE))
   owner <- tryCatch(
     suppressWarnings(readRDS(file.path(config$lock_path, "owner.rds"))),
     error = function(error) NULL
@@ -60,7 +60,11 @@ inference_machine_recover <- function(config) {
     stop("Inference lock has missing or incompatible ownership metadata; manual inspection required: ",
          config$lock_path, call. = FALSE)
   }
-  if (!inference_machine_release_batch(config, owner$token)) {
+  # The old worker may have died before the inference host powered down.
+  # Keep the old metadata intact until the release is acknowledged.
+  message("Validated stale inference reservation; checking machine readiness.")
+  inference_machine_ready(config)
+  if (!inference_machine_retry_release(config, owner$token)) {
     stop("Could not release stale inference reservation; runtime state retained at ",
          config$lock_path, call. = FALSE)
   }
@@ -68,4 +72,5 @@ inference_machine_recover <- function(config) {
     stop("Could not remove stale inference runtime state: ", config$lock_path, call. = FALSE)
   }
   message("Released stale inference reservation and cleared its runtime state.")
+  invisible(TRUE)
 }

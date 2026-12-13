@@ -87,6 +87,24 @@ The Bash file is only the command-line wrapper. Its R entrypoint is
 functions live in `r_scripts/lib/subtitle_backfill/`. Their individual
 responsibilities and execution order are mapped in that directory's `README.md`.
 
+For a missed morning run, use the existing service during the normal window.
+It survives terminal disconnects and respects the noon cutoff. If the last
+run was interrupted, startup validates ownership and wakes the inference host
+before releasing the old reservation. Leave the saved lock files in place.
+
+```bash
+systemctl --user start --no-block sun-data-subtitle-backfill.service
+```
+
+For an individual video outside the timer, run the same wrapper under
+systemd from the repository root. Replace VIDEO_ID with the exact ID.
+
+```bash
+systemd-run --user --collect --working-directory="$PWD" \
+  --setenv=INFERENCE_MANAGE_CONTAINER=true --setenv=SUBTITLE_BACKFILL_TWO_GPU=true \
+  "$PWD/bin/linux/subtitles/run_subtitle_sentence_backfill.sh" --execute --video-id VIDEO_ID --max-videos 1
+```
+
 Start the complete backfill in a detached tmux session:
 
 ```bash

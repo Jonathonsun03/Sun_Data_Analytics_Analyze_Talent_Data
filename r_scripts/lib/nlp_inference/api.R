@@ -30,3 +30,15 @@ inference_machine_release_batch <- function(config, token) {
     error = function(error) FALSE
   )
 }
+
+# Only the idempotent release may be retried, always with the same owner token.
+inference_machine_retry_release <- function(config, token) {
+  for (delay in c(0, 2, 4)) {
+    if (delay > 0) {
+      message("Retrying stale reservation release in ", delay, " seconds.")
+      Sys.sleep(delay)
+    }
+    if (inference_machine_release_batch(config, token)) return(TRUE)
+  }
+  FALSE
+}

@@ -139,7 +139,7 @@ local({
   calls <- list()
   guard_status <- 75L
   with_inference_machine(ensure_inference_machine(url))
-  stopifnot(!dir.exists(lock_path), kinds()[[1]] == "ssh")
+  stopifnot(!dir.exists(lock_path), kinds()[[1]] == "health")
   unlink(lock_path, recursive = TRUE)
   # A reservation release failure leaves both the host and local lock in place.
   calls <- list()
@@ -200,16 +200,40 @@ local({
     tools::pskill(child$pid, signal = signal)
     suppressWarnings(parallel::mccollect(child))
     unlink(child_ready)
+    # A failed wake must not erase the old owner or try to reserve a new batch.
+    api_ready <- FALSE
+    fail_stage <- "ct"
+    fails(with_inference_machine(ensure_inference_machine(url)))
+    stopifnot(
+      identical(readRDS(file.path(lock_path, "owner.rds")), old_owner),
+      identical(kinds(), c("health", "wake", "ssh", "ssh"))
+    )
+    fail_stage <- ""
+    calls <- list()
     # Failed release preserves the exact token for a later retry.
+    delays <- numeric()
+    Sys.sleep <- function(seconds) {
+      if (seconds < 1) return(base::Sys.sleep(seconds))
+      delays <<- c(delays, seconds)
+    }
     batch_release_status <- 255L
     fails(with_inference_machine(ensure_inference_machine(url)))
-    stopifnot(identical(readRDS(file.path(lock_path, "owner.rds")), old_owner))
+    rm(Sys.sleep)
+    stopifnot(
+      identical(delays, c(2, 4)),
+      identical(readRDS(file.path(lock_path, "owner.rds")), old_owner),
+      length(calls) == 5L,
+      all(vapply(calls[3:5], function(call) endsWith(call[[3]], old_owner$token), logical(1)))
+    )
     batch_release_status <- 0L
+    api_ready <- FALSE
     calls <- list()
     with_inference_machine(ensure_inference_machine(url))
     stopifnot(
       !dir.exists(lock_path),
-      grepl(paste0("internal/batches/release/", old_owner$token), calls[[1]][[3]], fixed = TRUE),
+      identical(kinds(), c("health", "wake", "ssh", "ssh", "ssh", "health", "ssh", "ssh", "ssh")),
+      endsWith(calls[[7]][[3]], paste0("internal/batches/release/", old_owner$token)),
+      grepl("internal/batches/reserve/", calls[[8]][[3]], fixed = TRUE),
       !"off" %in% kinds()
     )
   }

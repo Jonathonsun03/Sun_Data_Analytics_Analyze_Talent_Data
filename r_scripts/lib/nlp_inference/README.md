@@ -29,8 +29,14 @@ paths remain forwarding loaders for existing scripts. New callers should use
 `load.R`. Modules share the caller's environment so scoped loading and test
 doubles work; repeated loading preserves an active nested lifecycle.
 
-Startup acquires the process lock, recovers any identified stale reservation,
-persists a new token, ensures machine readiness, then reserves the batch.
+Startup acquires the process lock. When a saved owner exists, recovery
+validates the caller and container before contacting either host. It ensures
+readiness (including wake and configured container startup) before releasing
+the old token. A release failure retries the same token after two and four
+seconds. Failure to reach the machine or confirm release preserves the owner
+and prevents a new reservation. After recovery, startup reuses the readiness
+check. Fresh starts persist the new owner before checking readiness. Both
+paths save the new owner before reserving a batch.
 Container status/start failures during host boot are retried within the configured
 readiness timeout; a concurrent starter is accepted once the CT is running.
 Cleanup releases the reservation before applying optional shutdown policy.

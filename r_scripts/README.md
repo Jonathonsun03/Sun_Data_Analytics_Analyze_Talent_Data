@@ -235,17 +235,19 @@ The helper holds a Linux `flock` on `<INFERENCE_MACHINE_LOCK_DIR>.flock` through
 an input pipe for the lifetime of the managed batch. Closing the pipe or killing
 the R process releases that lock. The `.flock` file is intentionally persistent;
 its existence does not mean a batch is running, and it must not be deleted.
-Before contacting the server, the helper atomically saves `owner.rds` inside the
+Before reserving a new batch, the helper atomically saves `owner.rds` inside the
 runtime directory with the caller hostname/PID, container target, and batch token.
 Ordinary startup failures release any possibly accepted reservation before
 removing runtime state, including when the reserve response was lost.
 
 After an interrupted run, the next managed request first acquires the process
 lock, verifies the saved metadata belongs to the same caller host and container,
-and releases that exact batch token through the existing idempotent API. It then
+then wakes the host if necessary and waits for container SSH and API readiness.
+It releases only that saved token through the idempotent API, retrying after
+two and four seconds on failure. After a confirmed release it
 removes stale runtime state and starts a fresh batch. Recovery never requests
-host shutdown. A failed release retains metadata and stops the new run for a
-later retry; it does not infer server idleness from a local process exit.
+host shutdown. A readiness failure or exhausted release retries preserve the old
+metadata and stop the new run. A local process exit cannot prove server idleness.
 Legacy empty directories, corrupt metadata, or changed targets still require
 manual inspection because their reservation cannot be safely identified. This
 also applies to interruption before the initial metadata write completes.

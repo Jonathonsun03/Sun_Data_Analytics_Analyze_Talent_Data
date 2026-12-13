@@ -46,7 +46,7 @@ ensure_inference_machine <- function(url) {
       close(lock_connection)
     }
   }, add = TRUE)
-  inference_machine_recover(config)
+  recovered <- inference_machine_recover(config)
   if (!dir.create(config$lock_path, showWarnings = FALSE, mode = "0700")) {
     stop("Inference machine is reserved, or a stale lock needs inspection: ", config$lock_path, call. = FALSE)
   }
@@ -54,7 +54,7 @@ ensure_inference_machine <- function(url) {
   batch_token <- paste0(sample(c(letters, LETTERS, 0:9, "_", "-"), 64L, replace = TRUE),
                         collapse = "")
   inference_machine_save_owner(config, batch_token)
-  inference_machine_ready(config)
+  if (!recovered) inference_machine_ready(config)
   reservation_attempted <- TRUE
   inference_machine_reserve_batch(config, batch_token)
   inference_machine_state$config <- config
