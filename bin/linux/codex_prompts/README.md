@@ -48,6 +48,14 @@ Useful options:
 
 The old `summary_classification` naming is now represented by `overall_channel_summary` outputs. Downstream scripts still know how to fall back to legacy summary-classification paths where they exist.
 
+### Summary and thematic outputs
+
+Under each talent's `stream_summaries/`, use `stream_summary_codex/` for
+individual streams, `overall_channel_summary/current/` and its sibling
+`snapshots/` for cumulative channel summaries, and `overall_themes/` for
+monetary and personality analysis. Use the full runner's talent and stage
+flags above when rebuilding only part of the workflow.
+
 ## Streamer personality pipeline
 
 The personality workflow is designed as a staged qualitative pipeline rather than a single summary pass.

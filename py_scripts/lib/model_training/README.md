@@ -15,8 +15,40 @@ published CP13 definition and records the codebook checksum.
 | `modernbert.py` | Fine-tune a local ModernBERT snapshot with PyTorch and Transformers. |
 | `small_training_test.py` | Run a bounded CT106 training and validation check, then verify the saved model after reload. |
 | `agreement.py` | Choose the cutoff on validation data and compare paired binary decisions. |
-| `nlp_remote.py` | Authenticate the Proxmox node, dispatch to CT 106, verify the study, and protect training from cooperating shutdowns. |
+| `nlp_remote.py` | Dispatch to CT 106, verify the study, and protect training from cooperating shutdowns. |
+| `nlp_startup.py` | Authenticate the Proxmox node, wake it when unreachable, and start CT 106 when stopped. |
 | `nlp_artifacts.py` | Resolve the two CT 106 artifact trees and record model and study provenance. |
+| `troubleshooting.py` | Check saved models and prediction alignment, rescore validation, and compare cutoffs at a common recall. |
+| `troubleshooting_review.py` | Prepare blind review files and reconcile completed labels. |
+| `troubleshooting_fit.py` | Compare reviewed labels, nested training-stream subsets, and encoders on the frozen validation rows. |
+| `agreement_audit.py` | Sweep saved validation cutoffs for maximum Cohen’s κ and sample disagreements across talents. |
+| `example_config.py` | Read the authored TOML for a training contrast set. |
+| `targeted_examples.py` | Validate, freeze, and fingerprint a training contrast set. |
+| `targeted_fit.py` | Refit the 12-stream control and weighted variant, then compare them at their locked cutoffs. |
+| `notebook_runner.py` | Run the maintained CLI from Rounds 2 and 3 and reuse completed experiments by ID. |
+| `notebook_review.py` | Join disagreements to frozen text and search, preview, or freeze training contrasts on analytics. |
+| `notebook_results.py` | Build shared validation and held-out comparison tables for the notebook. |
+
+The [CP13 validation and error audit](../../notebooks/model_training/cp_13/02_validation_and_error_audit.qmd)
+uses the shared `cp13.py` runner's `audit`, `agreement-audit`, `review-audit`,
+and `diagnostic-fit` commands. Deploy the updated worker checkout before using
+those commands. Diagnostic fits select and report settings on validation.
+`agreement-audit --model-run cp13-troubleshooting-001-audit` compares saved
+validation probabilities on CT 106. The command returns aggregate metrics
+and sample IDs. The notebook reads the matching frozen text on analytics.
+
+The [Round 3 notebook](../../notebooks/model_training/cp_13/03_targeted_training_examples.qmd)
+uses `agreement-audit --random-per-group`, `targeted-fit`, and
+`targeted-holdout`. The [training example configs](../../notebooks/model_training/cp_13/training_examples/README.md)
+list positive and negative item IDs for each named boundary. Round 3 compares
+both weighted runs against the same control. A frozen example set lives at
+`Processed/model_training/<study>-targeted-examples/<name>/examples.json`.
+Analytics validates and writes it. Stage that exact file under the matching
+path on the CT 106 study mount. The worker revalidates the study fingerprint,
+example IDs, and labels.
+The worker records the plan checksum and selected IDs with the weighted
+experiment. The control and weighted fit inherit their settings from
+`cp13-troubleshooting-001-streams-4` and select their cutoffs on validation.
 
 ## Proxmox NLP capability audit
 
@@ -39,8 +71,21 @@ The pinned checkpoint used for CP13 is under
 `/mnt/model-cache/nlp-inference/Models/qualitative-codes/base-checkpoints/modernbert-base/8949b909ec900327062f0ebf497f51aef5e6f0c8`.
 On December 2, 2026, the CP13 small training test verified training, validation,
 saving, and reloading at batch size 1, with about 2.90 GiB peak CUDA memory
-allocated during training. Full-run and larger batch capacity remain unverified.
-[CP13 preflight, small training test, and recorded results](../../notebooks/model_training/cp_13/cp13.qmd#cp13-small-training-test)
+allocated during training. The two full CP13 comparisons completed at batch
+size 1. Larger batch capacity remains unverified.
+[CP13 preflight, small training test, and recorded results](../../notebooks/model_training/cp_13/01_baseline_and_context.qmd#cp13-small-training-test)
+[Full CP13 comparison](../../notebooks/model_training/cp_13/01_baseline_and_context.qmd#cp13-context-results)
+
+The CP13 encoder comparison also uses a pinned Microsoft DeBERTa-v3-base
+checkpoint in the dedicated cache under
+`base-checkpoints/deberta-v3-base/8ccc9b6f36199bec6961081d44eb72fb3f7353f3/`.
+On December 3, 2026, its published weight and tokenizer checksums matched.
+[Pinned Microsoft checkpoint](https://huggingface.co/microsoft/deberta-v3-base/tree/8ccc9b6f36199bec6961081d44eb72fb3f7353f3)
+
+The first DeBERTa CP13 preflight revealed that the default FP16 load
+produced non-finite weights after an AdamW update. The troubleshooting
+worker now loads DeBERTa in FP32 and checks the loss during training and
+probabilities during scoring, before publishing the experiment.
 
 Reuse these results for the audited configuration. Repeat the relevant capability
 test if the GPU, storage mapping, software stack, checkpoint, or training setup
@@ -89,6 +134,17 @@ The analytics machine needs a trusted SSH host key and noninteractive access
 to `pve-nlp` with permission to invoke `pct exec`. The CT worker runs as the
 configured container user, which needs access to the frozen study and write
 access to the experiment directories.
+
+Before a live command, the Python launcher checks authenticated Proxmox
+SSH. If the host is unreachable, it sends Wake-on-LAN using
+`INFERENCE_MACHINE_MAC` from the repository's local `.env`. By default the
+launcher invokes `wakeonlan` on the analytics machine. To send the packet
+from a Raspberry Pi on the NLP LAN, set
+`INFERENCE_MACHINE_WAKE_SSH_TARGET` to its trusted SSH alias or
+`user@host` and install `wakeonlan` there. The launcher waits for Proxmox,
+starts CT 106 when stopped, and verifies the CT hostname before dispatch.
+Set `INFERENCE_MACHINE_BOOT_TIMEOUT_SEC` to override the 180-second
+readiness wait. Recorded notebook results can be read offline.
 
 ```bash
 .venv/bin/python py_scripts/run/model_training/cp13.py train \

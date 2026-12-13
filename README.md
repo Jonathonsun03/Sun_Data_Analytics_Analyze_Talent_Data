@@ -79,7 +79,6 @@ cross-language rules.
 | `bin/linux/` | Shell entrypoints for classification, dashboards, reports, transcript selection, subtitles, and related workflows |
 | `bin/windows/` | Windows-specific operating wrappers |
 | `config/` | Checked-in runtime and service configuration templates |
-| `notes/` | Architecture, research, product, and scripting notes; not canonical pipeline state |
 | `prompts/lib/` | Reusable prompt components assembled by code |
 | `prompts/run/` | Complete task prompts selected by people or runners |
 | `prompts/experimental/` | Prompt trials outside maintained workflows |
@@ -444,7 +443,6 @@ The following are intentionally no longer part of the maintained workflow:
 
 - the top-level `classification/` folder;
 - repository-local final classification products and profile overlays;
-- `notes/titles.csv` as a classification input or synchronization target;
 - the standalone classification DuckDB as active state;
 - Google Drive talent-profile lookup or upload code; and
 - the dependent Google Drive spreadsheet report scheduler.
@@ -576,7 +574,6 @@ controlled migrations and is not authoritative or scheduled. Details are in
 ## Documentation Index
 
 - [`AGENTS.md`](AGENTS.md): repository safety, placement, and architecture rules
-- [`notes/folder_architecture/README.md`](notes/folder_architecture/README.md): structural decision log
 - [`prompts/README.md`](prompts/README.md): prompt organization
 - [`r_scripts/README.md`](r_scripts/README.md): R layout and qualitative lakehouse interfaces
 - [`py_scripts/README.md`](py_scripts/README.md): Python layout and synchronization workflows
@@ -588,3 +585,7 @@ controlled migrations and is not authoritative or scheduled. Details are in
 When adding or changing a workflow, update the nearest subsystem README and
 keep this file focused on repository-wide architecture, primary entrypoints,
 and canonical storage.
+
+File research and personal working notes in Obsidian using
+`OBSIDIAN_VAULT_ROOT` from the local `.env`. See the note filing and workflow
+documentation rules in [`AGENTS.md`](AGENTS.md).

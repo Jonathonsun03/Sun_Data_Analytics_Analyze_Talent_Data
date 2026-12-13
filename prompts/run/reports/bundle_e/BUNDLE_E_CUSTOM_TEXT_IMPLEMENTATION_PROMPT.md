@@ -234,13 +234,9 @@ Minimum validation:
 
 Use exact dates in any validation notes so the evidence window is unambiguous.
 
-### 11. Document the work in scripting notes
+### 11. Update the maintained workflow documentation
 
-Create a scripting note under:
-
-- `notes/scripting_notes/`
-
-Document:
+Update `bin/linux/render_reports/bundle_E/README.md` with:
 
 - the Bundle E prompt structure
 - how artifacts are exported
@@ -250,11 +246,8 @@ Document:
 - how the shell wrappers are organized
 - what talent/date-range was used for validation
 
-Also update:
-
-- `notes/scripting_notes/README.md`
-- the Bundle E description note if one exists
-- `bin/linux/render_reports/README.md`
+Update the Bundle E description if the analytical scope changes. Update the
+parent report-wrapper README if the public invocation or shared options change.
 
 ## Tone and quality bar
 

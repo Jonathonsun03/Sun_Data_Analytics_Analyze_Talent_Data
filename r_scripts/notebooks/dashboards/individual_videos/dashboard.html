@@ -49,6 +49,57 @@ ul.task-list li input[type="checkbox"] {
 <script src="dashboard_files/libs/quarto-dashboard/web-components.js" type="module"></script>
 <script src="dashboard_files/libs/quarto-dashboard/components.js"></script>
 
+<!-- Set the name and embedded image here for a different client. -->
+<template id="dashboard-brand">
+  <img alt="Sun Data Analytics" title="Sun Data Analytics" class="dashboard-logo" src="data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjIiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgdmlld0JveD0iMCAwIDEyMDAgMTIwMCIgd2lkdGg9IjEyMDAiIGhlaWdodD0iMTIwMCI+Cgk8c3R5bGU+CgkJLnMwIHsgZmlsbDogIzExMjI0MCB9IAoJCS5zMSB7IGZpbGw6ICNmOGZhZmMgfSAKCQkuczIgeyBmaWxsOiAjMGYxNzJhIH0gCgkJLnMzIHsgZmlsbDogIzNiODJmNiB9IAoJCS5zNCB7IGZpbGw6ICNmZmZmZmYgfSAKCTwvc3R5bGU+Cgk8ZyBpZD0iTG9nb19CbHVlIj4KCQk8cGF0aCBpZD0iQmx1ZSBCRyIgZmlsbC1ydWxlPSJldmVub2RkIiBjbGFzcz0iczAiIGQ9Im0xMjAwIDB2MTIwMGgtMTIwMHYtMTIwMHoiLz4KCQk8ZyBpZD0iTG9nbyI+CgkJCTxnIGlkPSJHcmFwaCI+CgkJCQk8cGF0aCBpZD0iWSBBeGlzIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGNsYXNzPSJzMSIgZD0ibTEyOC41OSAxNDAuMDNsMTAuMzUtMC4wMyAzLjExIDkxOS41OC0xMC4zNiAwLjA0eiIvPgoJCQkJPHBhdGggaWQ9IlggQXhpcyIgZmlsbC1ydWxlPSJldmVub2RkIiBjbGFzcz0iczEiIGQ9Im04MiA5ODAuNzdsMC4wMi05LjUyIDEwMzUuNTcgMi42My0wLjAzIDkuNTF6Ii8+CgkJCTwvZz4KCQkJPGcgaWQ9IkFOQUxZVElDUyI+CgkJCQk8cGF0aCBpZD0iQU5BTFlUSUNTX2JhciIgZmlsbC1ydWxlPSJldmVub2RkIiBjbGFzcz0iczEiIGQ9Im0xNzQuNzYgNzI1LjU4aDgwNC40NWM2LjYzIDAgMTIgNS4zNyAxMiAxMnYxNzQuODNjMCA2LjYzLTUuMzcgMTItMTIgMTJoLTgwNC40NWMtNi42MyAwLTEyLTUuMzctMTItMTJ2LTE3NC44M2MwLTYuNjMgNS4zNy0xMiAxMi0xMnoiLz4KCQkJCTxwYXRoIGlkPSJBTkFMWVRJQ1MiIGNsYXNzPSJzMiIgYXJpYS1sYWJlbD0iQU5BTFlUSUNTIiAgZD0ibTIzNi4yIDc5NC40bDIxLjEgNjMuNmgtMTIuNWwtNS4xLTE2LjJoLTIyLjVsLTUuMSAxNi4yaC0xMi4ybDIxLjMtNjMuNnptLTE2LjEgMzcuMWgxNi43bC01LjEtMTYuMS0zLjEtMTBoLTAuNGwtMyAxMHptOTkgMjYuNWgtMTMuMmwtMTkuMi0zMi43LTYuNS0xMy4xaC0wLjN2MTMuNSAzMi4zaC0xMS40di02My42aDEzLjNsMTkuMSAzMi42IDYuNiAxMy4yaDAuM3YtMTMuNi0zMi4yaDExLjN6bTQ3LjItNjMuNmwyMS4xIDYzLjZoLTEyLjVsLTUuMS0xNi4yaC0yMi42bC01IDE2LjJoLTEyLjJsMjEuMy02My42em0tMTYuMiAzNy4xaDE2LjhsLTUuMS0xNi4xLTMuMS0xMC4xaC0wLjRsLTMgMTAuMXptODUuNSAxNS44djEwLjdoLTM3LjF2LTYzLjdoMTJ2NTN6bTMyLjMtMTQuNHYyNS4xaC0xMi4xdi0yNWwtMjEuOC0zOC43aDEzLjVsMTQuNiAyNi45aDAuMmwxNC4zLTI2LjloMTMuMnptNzUuNy0zOC41djEwLjdoLTE4LjF2NTNoLTEydi01M2gtMTguMXYtMTAuN3ptMzcuMSA1NHY5LjdoLTI4Ljl2LTkuN2g4LjV2LTQ0LjNoLTguNXYtOS43aDI4Ljl2OS43aC04LjR2NDQuM3ptMzguNSAxMC43cS04LjQgMC0xNC42LTMuNi02LjEtMy43LTkuNS0xMC44LTMuMy03LjMtMy4zLTE4IDAtMTAuNyAzLjMtMTguMSAzLjQtNy41IDkuNS0xMS4zIDYuMi0zLjkgMTQuNi0zLjkgOC41IDAgMTQuMSAzLjYgNS44IDMuNiA5LjEgMTFsLTEwLjIgNS41cS0xLjQtNC4zLTQuNi02LjgtMy4xLTIuNy04LjQtMi43LTYuNyAwLTEwLjggNC43LTMuOSA0LjUtMy45IDEyLjd2MTBxMCA4LjEgMy45IDEyLjYgNC4xIDQuNSAxMC44IDQuNSA1LjQgMCA4LjctMi44IDMuNC0zIDUtNy4zbDkuOCA1LjdxLTMuNCA3LjEtOS4yIDExLjEtNS44IDMuOS0xNC4zIDMuOXptNTYgMHEtOC4xIDAtMTMuOS0yLjktNS43LTIuOS05LjctNy42bDguMS03LjlxMy4yIDMuOSA3LjMgNiA0IDEuOCA5IDEuOCA1LjYgMCA4LjQtMi40IDIuOC0yLjQgMi44LTYuNSAwLTIuMS0wLjgtMy43LTAuOC0xLjYtMi43LTIuNi0xLjktMS4yLTUuMi0xLjdsLTYtMXEtNi40LTEtMTAuNi0zLjMtNC4yLTIuNC02LjMtNi4yLTIuMS0zLjgtMi4xLTkgMC01LjcgMi43LTkuOCAyLjktNC4zIDgtNi42IDUuMi0yLjMgMTIuMy0yLjMgNy4yIDAgMTIuNiAyLjQgNS40IDIuNCA5LjIgNi45bC04LjIgNy44cS0yLjQtMi45LTUuOC00LjctMy40LTEuOS04LjUtMS45LTUgMC03LjggMi0yLjUgMS45LTIuNSA1LjUgMCAyLjQgMC45IDQgMSAxLjUgMi44IDIuNSAyLjEgMC44IDUuMSAxLjRsNiAxLjFxNi41IDEuMSAxMC42IDMuNSA0LjIgMi4zIDYuMiA2LjEgMi4xIDMuNyAyLjEgOC45IDAgNi0yLjkgMTAuNi0yLjcgNC41LTguMSA3LjEtNS40IDIuNS0xMyAyLjV6Ii8+CgkJCTwvZz4KCQkJPGcgaWQ9IkRhdGEiPgoJCQkJPHBhdGggaWQ9IkRBVEFfYmFyIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGNsYXNzPSJzMyIgZD0ibTE3NC43NiA1MDcuMThoNDkzLjc4YzYuNjMgMCAxMiA1LjM3IDEyIDEydjE3NC44M2MwIDYuNjMtNS4zNyAxMi0xMiAxMmgtNDkzLjc4Yy02LjYzIDAtMTItNS4zNy0xMi0xMnYtMTc0LjgzYzAtNi42MyA1LjM3LTEyIDEyLTEyeiIvPgoJCQkJPHBhdGggaWQ9IkRBVEEiIGNsYXNzPSJzNCIgYXJpYS1sYWJlbD0iREFUQSIgIGQ9Im0yMjQuNCA2NDJoLTE3LjV2LTEwLjhoMTYuOXE3LjMgMCAxMi4xLTIuNiA0LjktMi43IDcuNC04IDIuNC01LjMgMi40LTEzLjMgMC04LTIuNS0xMy4zLTIuNC01LjMtNy4yLTcuOS00LjgtMi43LTExLjktMi43aC0xNy42di0xMC43aDE4LjRxMTAuMyAwIDE3LjcgNC4yIDcuNCA0LjEgMTEuNCAxMS45IDQgNy43IDQgMTguNSAwIDEwLjgtNCAxOC42LTQgNy44LTExLjUgMTItNy41IDQuMS0xOC4xIDQuMXptLTIzLjQtNjkuM2gxMi40djY5LjNoLTEyLjR6bTc1LjkgNjkuM2gtMTMuNmwyNC4yLTY5LjNoMTUuOGwyNC43IDY5LjNoLTEzLjZsLTEyLjMtMzZxLTEuOC01LjYtMy44LTEyLjYtMi03LjEtNC4zLTE2LjFoMi42cS0yLjMgOS4xLTQuMiAxNi4yLTEuOSA3LjEtMy42IDEyLjV6bTM3LTE3LjJoLTM2LjV2LTEwaDM2LjV6bTM1LjQtNDEuNmgtMjEuNHYtMTAuNWg1NS4ydjEwLjVoLTIxLjR2NTguOGgtMTIuNHptNDYuNiA1OC45aC0xMy42bDI0LjItNjkuM2gxNS44bDI0LjcgNjkuM2gtMTMuNmwtMTIuMy0zNnEtMS44LTUuNi0zLjgtMTIuNi0xLjktNy4xLTQuMy0xNi4xaDIuNnEtMi4zIDkuMS00LjIgMTYuMi0xLjkgNy4xLTMuNiAxMi41em0zNy0xNy4yaC0zNi41di0xMGgzNi41eiIvPgoJCQk8L2c+CgkJCTxnIGlkPSJTVU4iPgoJCQkJPHBhdGggaWQ9IlNVTl9iYXIiIGZpbGwtcnVsZT0iZXZlbm9kZCIgY2xhc3M9InMxIiBkPSJtMTc0Ljc2IDI4Ni45MmgzOTAuMjNjNi42MiAwIDEyIDUuMzcgMTIgMTJ2MTc0LjgyYzAgNi42My01LjM4IDEyLTEyIDEyaC0zOTAuMjNjLTYuNjMgMC0xMi01LjM3LTEyLTEydi0xNzQuODJjMC02LjYzIDUuMzctMTIgMTItMTJ6Ii8+CgkJCQk8cGF0aCBpZD0iU1VOIiBjbGFzcz0iczIiIGFyaWEtbGFiZWw9IlNVTiIgIGQ9Im0yMjUuMiA0MTkuMXEtOC4xIDAtMTMuOS0yLjktNS43LTMtOS43LTcuNmw4LjEtNy45cTMuMiAzLjkgNy4zIDUuOSA0IDEuOSA5IDEuOSA1LjYgMCA4LjQtMi40IDIuOC0yLjUgMi44LTYuNiAwLTIuMS0wLjgtMy42LTAuOC0xLjctMi43LTIuNy0xLjgtMS4yLTUuMi0xLjdsLTYtMC45cS02LjQtMS4xLTEwLjYtMy40LTQuMi0yLjQtNi4zLTYuMS0yLjEtMy45LTIuMS05IDAtNS44IDIuNy05LjkgMi45LTQuMiA4LTYuNSA1LjItMi40IDEyLjMtMi40IDcuMiAwIDEyLjYgMi41IDUuNCAyLjMgOS4yIDYuOWwtOC4yIDcuN3EtMi40LTIuOS01LjgtNC42LTMuMy0xLjktOC41LTEuOS01IDAtNy44IDItMi41IDEuOS0yLjUgNS40IDAgMi41IDAuOSA0LjEgMSAxLjUgMi44IDIuNCAyLjEgMC45IDUuMSAxLjVsNiAxcTYuNSAxLjEgMTAuNiAzLjUgNC4yIDIuNCA2LjIgNi4xIDIuMSAzLjcgMi4xIDkgMCA2LTIuOSAxMC41LTIuNyA0LjYtOC4xIDcuMS01LjQgMi42LTEzIDIuNnptMzYuOS0yNy4ydi0zNy41aDExLjd2MzkuMXEwIDQuOSAxLjIgOC4zIDEuMyAzLjIgNC4xIDUgMi43IDEuNiA3LjMgMS42IDQuNiAwIDcuMi0xLjYgMi45LTEuOCA0LTUgMS40LTMuNCAxLjQtOC4zdi0zOS4xaDExLjh2MzcuNXEwIDkuNC0yLjUgMTUuNC0yLjMgNi03LjcgOS01LjMgMi44LTE0LjMgMi44LTguOSAwLTE0LjMtMi44LTUuMi0zLTcuNi05LTIuMy02LTIuMy0xNS40em0xMTYgMjYuMWgtMTMuM2wtMTkuMS0zMi43LTYuNi0xMy4xaC0wLjN2MTMuNSAzMi4zaC0xMS40di02My42aDEzLjNsMTkuMSAzMi42IDYuNiAxMy4yaDAuM3YtMTMuNS0zMi4zaDExLjR6Ii8+CgkJCTwvZz4KCQk8L2c+Cgk8L2c+Cjwvc3ZnPg==">
+</template>
+<style>
+#quarto-dashboard-header .navbar-brand-container {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  margin-inline: auto 0 !important;
+  padding: .25rem 0 .25rem .65rem !important;
+  min-width: min-content;
+  text-align: right;
+}
+#quarto-dashboard-header .dashboard-logo {
+  height: 2.4rem;
+  width: auto;
+  max-width: 6rem;
+  object-fit: contain;
+  border-radius: .32rem;
+  flex: none;
+}
+#quarto-dashboard-header .navbar-title {
+  margin: 0;
+  line-height: 1.15;
+}
+@media (min-width: 768px) {
+  /* Quarto assigns the expanded tab strip order 8 and the toggle order 10. */
+  #quarto-dashboard-header .navbar-brand-container { order: 9; }
+  #quarto-dashboard-header .navbar-collapse { min-width: 0; }
+  #quarto-dashboard-header .navbar-nav { overflow-x: auto; }
+}
+@media (min-width: 768px) and (max-width: 1199px) {
+  #quarto-dashboard-header .navbar-nav .nav-link {
+    padding-inline: .28rem !important;
+    font-size: .86rem;
+  }
+  #quarto-dashboard-header .navbar-title-text a { font-size: 1rem; }
+}
+@media (max-width: 767.98px) {
+  #quarto-dashboard-header .navbar-toggler { order: -1 !important; margin-left: 0; }
+  #quarto-dashboard-header .navbar-brand-container { max-width: calc(100% - 3rem); }
+  #quarto-dashboard-header .dashboard-logo { height: 2rem; }
+}
+</style>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const container = document.querySelector("#quarto-dashboard-header .navbar-brand-container");
+  if (container) container.append(document.getElementById("dashboard-brand").content.cloneNode(true));
+});
+</script>
 <style>
 .dashboard-card-visibility-toggle,
 .dashboard-global-visibility-toggle {
@@ -62,13 +113,17 @@ ul.task-list li input[type="checkbox"] {
   justify-content: center;
 }
 
-.card[data-presentation-control-init] > .card-header {
+.card[data-presentation-control-init] > .card-header,
+.dashboard-presentation-container[data-presentation-control-init] >
+  .dashboard-presentation-container__header {
   align-items: center;
   display: flex;
   gap: 0.5rem;
 }
 
-.card[data-presentation-control-init] > .card-header > .card-title {
+.card[data-presentation-control-init] > .card-header > .card-title,
+.dashboard-presentation-container[data-presentation-control-init] >
+  .dashboard-presentation-container__header > :first-child {
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -110,15 +165,21 @@ ul.task-list li input[type="checkbox"] {
   white-space: nowrap;
 }
 
-.card.presentation-hidden > .card-body {
+.card.presentation-hidden > .card-body,
+.dashboard-presentation-container.presentation-hidden >
+  .dashboard-presentation-container__body {
   position: relative;
 }
 
-.card.presentation-hidden > .card-body > * {
+.card.presentation-hidden > .card-body > *,
+.dashboard-presentation-container.presentation-hidden >
+  .dashboard-presentation-container__body > * {
   visibility: hidden !important;
 }
 
-.card.presentation-hidden > .card-body::after {
+.card.presentation-hidden > .card-body::after,
+.dashboard-presentation-container.presentation-hidden >
+  .dashboard-presentation-container__body::after {
   align-items: center;
   background: var(--bs-tertiary-bg, #f8f9fa);
   color: var(--bs-secondary-color, #6c757d);
@@ -148,7 +209,18 @@ ul.task-list li input[type="checkbox"] {
 (function() {
   "use strict";
 
-  const cardSelector = ".dashboard-page .card.cell[data-title]";
+  const cardSelector = [
+    ".dashboard-page .card.cell[data-title]",
+    ".dashboard-page .dashboard-presentation-container[data-title]"
+  ].join(", ");
+  const cardHeaderSelector = [
+    ".card-header",
+    ".dashboard-presentation-container__header"
+  ].join(", ");
+  const cardBodySelector = [
+    ".card-body",
+    ".dashboard-presentation-container__body"
+  ].join(", ");
   const hiddenClass = "presentation-hidden";
   const storagePrefix = "talent-dashboard-card-hidden:";
   const initializedAttribute = "data-presentation-control-init";
@@ -213,7 +285,8 @@ ul.task-list li input[type="checkbox"] {
   }
 
   function updateCardButton(card, hidden) {
-    const button = card.querySelector(":scope > .card-header .dashboard-card-visibility-toggle");
+    const header = directChild(card, cardHeaderSelector);
+    const button = header && header.querySelector(".dashboard-card-visibility-toggle");
     if (!button) {
       return;
     }
@@ -227,7 +300,7 @@ ul.task-list li input[type="checkbox"] {
   }
 
   function setCardHidden(card, hidden, persist) {
-    const body = directChild(card, ".card-body");
+    const body = directChild(card, cardBodySelector);
     card.classList.toggle(hiddenClass, hidden);
 
     if (body) {
@@ -266,8 +339,8 @@ ul.task-list li input[type="checkbox"] {
       return;
     }
 
-    const header = directChild(card, ".card-header");
-    const body = directChild(card, ".card-body");
+    const header = directChild(card, cardHeaderSelector);
+    const body = directChild(card, cardBodySelector);
     if (!header || !body) {
       return;
     }
@@ -329,6 +402,202 @@ ul.task-list li input[type="checkbox"] {
     initializePresentationControls();
   }
 })();
+</script>
+<style>
+/* Keep all feedback out of the grid so chart dimensions stay stable. */
+.sda-loading :where(.dashboard-presentation-container) { position: relative; }
+.sda-page-status, .sda-card-status {
+  position: absolute;
+  z-index: 3;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  box-sizing: border-box;
+  width: min(10rem, 95%);
+  padding: .45rem .75rem .55rem;
+  text-align: center;
+  font: 500 .82rem/1.4 var(--bs-body-font-family, sans-serif);
+  color: var(--bs-body-color);
+  background: var(--bs-body-bg, white);
+  border: 1px solid var(--bs-border-color, #dae1ea);
+  border-radius: .85rem;
+  box-shadow: 0 2px 8px #102f531a;
+}
+.sda-page-status {
+  position: fixed;
+  z-index: 1040;
+  width: min(19rem, calc(100vw - 2rem));
+  padding: .75rem 1rem;
+  font-size: .9rem;
+  box-shadow: 0 4px 18px #102f5326, 0 0 0 100vmax #102f5314;
+}
+.sda-caption { font-weight: 600; margin-bottom: .2rem; }
+.sda-caption + span { font-size: .82rem; }
+.sda-track {
+  position: relative;
+  container-type: inline-size;
+  margin-top: .25rem;
+  border-bottom: 2px solid #3389d6;
+}
+/* The original PNG faces left. Turn on landing at each end of the track. */
+@media (prefers-reduced-motion: no-preference) {
+  .sda-track { height: 28px; --trip: 2s; }
+  .sda-page-status .sda-track { --trip: 3s; }
+  .sda-runner {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 24px;
+    height: 24px;
+    animation: sda-cross var(--trip) linear infinite alternate;
+  }
+  /* Keep the lettering on the error emote readable in both directions. */
+  .sda-page-status[data-keep-facing] .sda-runner::before { animation: sda-hop .5s infinite; }
+  .sda-runner::before {
+    content: "";
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: var(--sda-image, url("sda-loading/Zhuni_recorder.png")) center / contain no-repeat;
+    animation: sda-turn calc(2 * var(--trip)) step-end infinite, sda-hop .5s infinite;
+  }
+}
+@keyframes sda-cross {
+  from { transform: translateX(0); }
+  to { transform: translateX(calc(100cqw - 100%)); }
+}
+@keyframes sda-turn {
+  0%, 100% { transform: scaleX(-1); }
+  50% { transform: scaleX(1); }
+}
+@keyframes sda-hop {
+  0%, 100% { translate: 0 0; animation-timing-function: ease-out; }
+  50% { translate: 0 -4px; animation-timing-function: ease-in; }
+}
+.sda-loading .shiny-bound-output[data-sda-wait] { opacity: .4; }
+.sda-loading .presentation-hidden .sda-card-status,
+.sda-loading:has(.sda-page-status:not([hidden])) .sda-card-status,
+.sda-loading .shiny-notification:has(.shiny-progress-notification),
+.sda-loading :is(.card, .dashboard-presentation-container) .shiny-bound-output.recalculating::after,
+html.sda-loading.shiny-busy[data-shiny-busy-pulse]::after { display: none; }
+</style>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const header = document.getElementById("quarto-dashboard-header");
+  const $ = window.jQuery;
+  if (!header || !$ || !window.Shiny) return;
+
+  const delay = 200;
+  const bar = document.createElement("div");
+  bar.className = "sda-page-status";
+  bar.setAttribute("role", "status");
+  bar.hidden = true;
+  const label = document.createElement("span");
+  const track = document.createElement("div");
+  track.className = "sda-track";
+  track.setAttribute("aria-hidden", "true");
+  const runner = document.createElement("div");
+  runner.className = "sda-runner";
+  track.append(runner);
+  bar.append(label, track);
+  document.body.append(bar);
+  document.documentElement.classList.add("sda-loading");
+
+  const jobs = new Map();
+  let timer, stopMessages;
+  const messages = import("./sda-loading/loading-messages.js").catch(() => null);
+  function page(message) {
+    if (!message) {
+      clearTimeout(timer);
+      stopMessages?.();
+      stopMessages = null;
+      timer = null;
+      bar.hidden = true;
+      label.textContent = "";
+      return;
+    }
+    label.textContent = message + "…";
+    if (!bar.hidden || timer) return;
+    timer = setTimeout(() => {
+      bar.hidden = false;
+      messages.then(module => {
+        if (!bar.hidden && !stopMessages) stopMessages = module?.start(bar);
+      });
+    }, delay);
+  }
+
+  // withProgress sends a separate ID for each operation, including nested work.
+  function progress({type, message}) {
+    if (message.style !== "notification") return;
+    if (type === "update") {
+      jobs.set(message.id, message.detail || message.message || "Loading data");
+    } else if (type === "close") {
+      jobs.delete(message.id);
+    } else return;
+    page(Array.from(jobs.values()).pop());
+  }
+
+  const pending = new Map();
+  function start(output) {
+    if (!(output instanceof Element)) return;
+    const card = output.closest(".card, .dashboard-presentation-container");
+    if (!card || pending.has(output)) return;
+    const handle = setTimeout(() => {
+      if (!output.isConnected || !output.getClientRects().length) {
+        pending.delete(output);
+        return;
+      }
+      output.dataset.sdaWait = "";
+      output.setAttribute("aria-busy", "true");
+      if (card.querySelector(":scope > .sda-card-status")) return;
+      const chip = document.createElement("div");
+      chip.className = "sda-card-status";
+      chip.setAttribute("role", "status");
+      chip.textContent = "Loading…";
+      if (output.matches(".plotly") || output.querySelector(".plotly")) {
+        chip.textContent = "Preparing chart…";
+      } else if (output.matches(".datatables") || output.querySelector("table")) {
+        chip.textContent = "Preparing table…";
+      }
+      if (card.dataset.title) chip.setAttribute("aria-label", card.dataset.title + " loading");
+      chip.append(track.cloneNode(true));
+      card.append(chip);
+    }, delay);
+    pending.set(output, {card, handle});
+  }
+
+  function finish(output) {
+    const job = pending.get(output);
+    if (!job) return;
+    clearTimeout(job.handle);
+    pending.delete(output);
+    if (!output.hasAttribute("data-sda-wait")) return;
+    delete output.dataset.sdaWait;
+    output.removeAttribute("aria-busy");
+    if (!job.card.querySelector("[data-sda-wait]")) {
+      job.card.querySelector(":scope > .sda-card-status")?.remove();
+    }
+  }
+
+  const events = $(document);
+  page("Loading dashboard");
+  events.on("shiny:message", event => {
+    if (event.message.progress) progress(event.message.progress);
+  });
+  // A first visit can queue multiple outputs before the server starts the first one.
+  events.on("shiny:busy", () => {
+    document.querySelectorAll(".dashboard-page.active .shiny-bound-output.recalculating")
+      .forEach(start);
+  });
+  events.on("shiny:recalculating shiny:outputinvalidated", event => start(event.target));
+  events.on("shiny:value shiny:error shiny:unbound", event => finish(event.target));
+  events.on("shiny:idle shiny:disconnected", () => {
+    jobs.clear();
+    page(null);
+    pending.forEach((_, output) => finish(output));
+  });
+});
 </script>
 
 
@@ -924,11 +1193,11 @@ Full Video Transcript
 <div id="snapshot_dates" class="shiny-date-range-input form-group shiny-input-container">
 <label class="control-label" id="snapshot_dates-label" for="snapshot_dates">Analytics snapshots between</label>
 <div class="input-daterange input-group input-group-sm">
-<input class="form-control" type="text" aria-labelledby="snapshot_dates-label" title="Date format: yyyy-mm-dd" data-date-language="en" data-date-week-start="0" data-date-format="yyyy-mm-dd" data-date-start-view="month" data-min-date="2025-12-05" data-max-date="2026-09-27" data-initial-date="2025-12-05" data-date-autoclose="true">
+<input class="form-control" type="text" aria-labelledby="snapshot_dates-label" title="Date format: yyyy-mm-dd" data-date-language="en" data-date-week-start="0" data-date-format="yyyy-mm-dd" data-date-start-view="month" data-min-date="2025-12-05" data-max-date="2026-12-12" data-initial-date="2025-12-05" data-date-autoclose="true">
 <span class="input-group-addon input-group-prepend input-group-append">
 <span class="input-group-text"> to </span>
 </span>
-<input class="form-control" type="text" aria-labelledby="snapshot_dates-label" title="Date format: yyyy-mm-dd" data-date-language="en" data-date-week-start="0" data-date-format="yyyy-mm-dd" data-date-start-view="month" data-min-date="2025-12-05" data-max-date="2026-09-27" data-initial-date="2026-09-27" data-date-autoclose="true">
+<input class="form-control" type="text" aria-labelledby="snapshot_dates-label" title="Date format: yyyy-mm-dd" data-date-language="en" data-date-week-start="0" data-date-format="yyyy-mm-dd" data-date-start-view="month" data-min-date="2025-12-05" data-max-date="2026-12-12" data-initial-date="2026-12-12" data-date-autoclose="true">
 </div>
 </div>
 </div>
@@ -966,6 +1235,7 @@ if (dir.exists(dashboard_machine_library)) {
 library(here)
 library(shiny)
 
+shiny::addResourcePath("sda-loading", here::here("r_scripts", "notebooks", "dashboards", "assets"))
 source(here::here("r_scripts", "lib", "dashboard", "load.R"))
 
 dashboard_database_path <- dashboard_resolve_database_path()
@@ -1141,11 +1411,13 @@ video_history_raw <- reactive({
   selected <- selected_video_row()
   req(identical(selected$video_id[[1]], input$video))
 
-  dashboard_load_individual_video_history(
-    database_path = dashboard_database_path,
-    talent_code = input$talent,
-    video_id = input$video
-  )
+  shiny::withProgress(message = "Loading video history", {
+    dashboard_load_individual_video_history(
+      database_path = dashboard_database_path,
+      talent_code = input$talent,
+      video_id = input$video
+    )
+  })
 })
 
 video_transcript <- reactive({

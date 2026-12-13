@@ -1,6 +1,6 @@
 # Qualitative model training notebooks
 
-These instructions apply to the construct notebooks in this directory. Follow the [repository AGENTS.md](../../../AGENTS.md) for model execution, storage, and data handling. Use [CP13](cp_13/cp13.qmd) as the worked example and the [model training README](../../lib/model_training/README.md) for the maintained Python workflow.
+These instructions apply to the construct notebooks in this directory. Follow the [repository AGENTS.md](../../../AGENTS.md) for model execution, storage, and data handling. Use [CP13](cp_13/01_baseline_and_context.qmd) as the worked example and the [model training README](../../lib/model_training/README.md) for the maintained Python workflow.
 
 ## What each notebook teaches
 

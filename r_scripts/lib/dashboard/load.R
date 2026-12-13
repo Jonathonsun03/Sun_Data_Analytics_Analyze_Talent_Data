@@ -89,6 +89,7 @@ dashboard_source("r_scripts", "lib", "dashboard", "data", "assemble.R")
 
 # Dashboard UI and report-plot adapters.
 dashboard_source("r_scripts", "lib", "dashboard", "ui", "core.R")
+dashboard_source("r_scripts", "lib", "dashboard", "ui", "snapshot_ranges.R")
 dashboard_source("r_scripts", "lib", "dashboard", "ui", "recommendations.R")
 dashboard_source("r_scripts", "lib", "dashboard", "ui", "metrics.R")
 dashboard_source("r_scripts", "lib", "dashboard", "ui", "portfolio.R")

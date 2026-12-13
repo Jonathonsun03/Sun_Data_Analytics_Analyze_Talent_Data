@@ -14,6 +14,9 @@ under their respective `run/` trees; shell wrappers remain under `bin/`.
   canonical source path, even when R, Python, and shell stages use it.
 - `experimental/`: prompt trials that are not maintained workflow defaults.
 
+Use the same category and matching names for one-to-one prompt and shell
+entrypoint pairs so a maintainer can trace the prompt to its runner.
+
 Use `run/` when the file can be handed to a model as the task specification.
 Use `lib/` when code composes the file with other prompt parts before use.
 Keep retired variants in a category-local `archive/`. Do not put generated

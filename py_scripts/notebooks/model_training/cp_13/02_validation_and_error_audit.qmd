@@ -1,0 +1,543 @@
+---
+title: "CP13 Round 2 · Validation and Error Audit"
+subtitle: "Affectionate Appraisal and Thanks · Chat Monetary Growth v1"
+jupyter: python3
+execute:
+  enabled: false
+format:
+  html:
+    toc: true
+    embed-resources: true
+---
+
+## Where to start
+
+The first question is how closely each model reproduces the original CP13
+decisions. Use the already-coded rows in `cp13-v1` and keep their archived
+labels as the reference. The ModernBERT context comparison, learning curve,
+and validation comparison at 75% recall are complete. For reproducing the
+archived decisions, start with the [agreement and disagreement checks](#cp13-archive-agreement).
+The [recorded validation comparison](#cp13-recorded-agreement) closes this
+round. The [restart notes](#cp13-restart-notes) record the earlier
+recall-focused investigation.
+[Completed CP13 comparison](01_baseline_and_context.qmd#cp13-context-results)
+
+CP13 applies to chat messages expressing affection, gratitude, compliments,
+personal affirmation, or appreciative appraisal toward the streamer or
+community members. Outcome-based support and workload reassurance fall
+outside this code. For example, “cute” about the streamer's outfit can
+qualify, while “cute” about a plushie falls outside the rubric.
+[Published rubric and contrast examples](01_baseline_and_context.qmd#what-the-model-should-reproduce)
+
+The frozen study is `cp13-v1` under codebook `chat_monetary_growth_v1`.
+It contains 25,063 training messages from 18 streams, including 3,477 archived
+positives. Six streams each are reserved for validation and test. Its
+fingerprint is `598349827bcfa0e70933bffe265c29fe1549105d1ec0b679389e0fdcd50ed58f`.
+Tuned TF-IDF reached held-out Cohen’s κ of 0.57803. Adding four preceding
+rows to ModernBERT raised κ by 0.01553, recovered 54 missed positives, and
+added 60 false positives. LEI3 accounted for 38 of the net added false
+positives. The error comparison uses the archived decisions as its reference.
+
+## Restart notes · December 3, 2026 {#cp13-restart-notes}
+
+At this point the working target was **75% recall** for finding CP13 examples
+in future data. That operating point is useful when planning a review queue.
+For reproducing archived decisions, use the agreement checks below.
+
+### Candidate and saved evidence
+
+The candidate is the 12-stream ModernBERT model with up to four preceding
+rows, run `cp13-troubleshooting-001-streams-4`. The candidate cutoff is
+`0.0624070279300212`, selected from the saved validation scores at a recall
+floor of 0.75. This is a validation result and still needs confirmation on
+fresh streams.
+
+All three ModernBERT variants recovered 699 of 931 archived CP13 positives
+on the same 6,939 validation messages.
+
+| Training streams | Saved run suffix | Recall | Precision | False positives |
+| ---: | --- | ---: | ---: | ---: |
+| 6 | `streams-2` | 75.1% | 41.9% | 971 |
+| 12 | `streams-4` | 75.1% | 57.3% | 520 |
+| 18 | `streams-6` | 75.1% | 56.7% | 534 |
+
+For the 12-stream model, moving from about 65% to 75% recall recovered
+93 more positives and added 258 false positives. At the 75% operating
+point, recall was 79.0% for AVA1, 66.2% for KAT2, and 73.0% for LEI3.
+If the workflow needs 75% precision as well, the current best result at
+that precision floor is 58.6% recall.
+
+The reference for this comparison is the original `archived_label` in
+`cp13-v1`. The saved `validation_predictions.csv` files live in the matching
+CT 106 experiment metadata directories. The recall comparison reads those
+probabilities and chooses the highest cutoff that reaches the recall floor.
+
+### Work to pick up
+
+1. **Confirm the candidate on fresh, whole streams.** Freeze the model,
+   context format, and cutoff above before scoring. Use original CP13
+   decisions for already-coded streams. For uncoded streams, independently
+   code a representative sample that includes messages the model leaves
+   unflagged. Report recall, precision, κ, and confusion counts overall and
+   by talent. Keep this test separate from cutoff tuning.
+2. **Decide the acceptance criteria.** Specify whether 75% recall applies
+   overall or per talent. Set the minimum precision for direct coding, or
+   measure how many flags a person can review if this is a review queue.
+3. **Investigate recurring disagreements in the existing validation set.**
+   Compare the 12- and 18-stream models against the same original labels.
+   Start with KAT2 and LEI3. Check for recurring cases such as the wrong
+   recipient, quotes, jokes, or outcome-based support. Use those findings to
+   choose better training examples or new, varied streams. Keep any human
+   review of the archive separate from the reference labels used here.
+4. **Recheck the stream-count result before collecting more data.**
+   Most of the gain came from going from 6 to 12 streams in one nested
+   sample. Repeat the 12-stream fit with different stream selections
+   before drawing a conclusion about the final six streams.
+5. **Revisit DeBERTa only if the encoder question remains useful.** Its
+   FP32 preflight finished, but the three-stream fit barely separated the
+   archived positives and negatives. A fair comparison uses the same
+   training streams, inputs, and validation rows for both encoders.
+
+## Set up the notebook
+
+Use the analytics workspace's `.venv/bin/python` kernel. Run this setup
+cell first. Setup and the recorded results work on the analytics machine
+without a connection to CT 106. Live commands use the dedicated CP13
+troubleshooting checkout. The runner wakes the Proxmox host and starts
+CT 106 if needed. To select a different CT 106 checkout, set
+`CP13_TROUBLESHOOTING_CHECKOUT_IN_CT106` in the kernel environment. Use a
+new experiment prefix for a new audit or fit. Rendering leaves every cell idle.
+
+```{python}
+import os
+import sys
+from pathlib import Path
+
+cwd = Path.cwd()
+repo = next(path for path in (cwd, *cwd.parents) if (path / "py_scripts/run/model_training/cp13.py").is_file())
+if str(repo) not in sys.path:
+    sys.path.insert(0, str(repo))
+
+from py_scripts.lib.model_training.notebook_runner import CP13Runner
+
+cp13 = CP13Runner(repo, "cp13-v1")
+
+prefix = "cp13-troubleshooting-001"
+audit_id = f"{prefix}-audit"
+recall_floor = 0.65
+modernbert = (
+    "/mnt/model-cache/nlp-inference/Models/qualitative-codes/"
+    "base-checkpoints/modernbert-base/8949b909ec900327062f0ebf497f51aef5e6f0c8"
+)
+```
+
+## Compare agreement with the archived decisions {#cp13-archive-agreement}
+
+The full prior-four ModernBERT run made 1,037 positive decisions on test.
+The archive had 1,019 positives, and both agreed on 683 of those messages.
+That leaves 354 false positives and 336 missed positives. Similar totals can
+hide substantial disagreement about individual messages. The two checks
+below use validation to choose improvements. Score the held-out streams only
+after the model, input format, and cutoff are fixed. [Original test results](01_baseline_and_context.qmd#cp13-context-results)
+
+### Check 1 · Find each saved model's best validation cutoff
+
+A cutoff converts probabilities to binary decisions. A message is positive
+when its score is at or above the cutoff. Lowering the cutoff brings in more
+messages and can recover missed positives while adding false positives.
+Cohen’s κ compares observed agreement with the agreement expected from the
+two sets of label totals. Use it as the primary ranking for this goal and
+read it together with positive-class F1 and the confusion counts.
+
+**Try a small example first.** Each row of `toy` represents one message. Two
+messages share a score of `0.70`, so they enter together when the cutoff
+reaches `0.70`. The sweep sorts scores high to low, accumulates flagged
+messages and flagged archived positives, then calculates κ at the end of
+each tied score group. It also checks the all-negative decision. If multiple
+cutoffs have identical κ, the highest cutoff wins and flags the fewest rows.
+The example runs locally on made-up data. [Sweep implementation](../../../lib/model_training/agreement_audit.py)
+
+```{python}
+import pandas as pd
+from IPython.display import display
+
+from py_scripts.lib.model_training.agreement_audit import ROW_KEY, kappa_at_all_cutoffs
+from py_scripts.lib.model_training.troubleshooting import metrics
+
+toy = pd.DataFrame({
+    "message": ["A", "B", "C", "D", "E"],
+    "archived_label": [1, 0, 1, 0, 0],
+    "probability": [0.90, 0.70, 0.70, 0.45, 0.05],
+})
+sweep = kappa_at_all_cutoffs(toy["archived_label"], toy["probability"])
+toy_cutoff = sweep.loc[sweep["kappa"].idxmax(), "cutoff"]
+toy["model_label"] = toy["probability"].ge(toy_cutoff).astype(int)
+display(toy, sweep)
+print("Selected cutoff:", toy_cutoff)
+print("Agreement counts:", metrics(toy["archived_label"], toy["model_label"]))
+```
+
+At `0.70`, the toy model recovers both archived positives and adds one
+false positive. At `0.90`, it avoids that false positive and misses an
+archived positive. The first row of the sweep uses a cutoff just above the
+largest score, so its flagged count is zero even if the displayed cutoff
+rounds to `0.90`.
+
+**Read the real runs.** Set `run_saved_agreement = True` to run this cell
+against the updated CT 106 worker. It reads the saved context audit and
+stream-count predictions, checks their study fingerprint and row keys, then
+applies the same sweep to each run. The comparison includes target-only,
+the original full prior-four run, and the 12- and 18-stream prior-four
+diagnostics. It reads saved scores without fitting or running inference.
+Leave `inspect_run` empty to review the top validation run, or supply one of
+the run IDs in the table and rerun this cell to review a specific model.
+
+```{python}
+run_saved_agreement = False
+inspect_run = None
+agreement = None
+
+if run_saved_agreement:
+    options = ["--inspect-run", inspect_run] if inspect_run else []
+    agreement = cp13(
+        "agreement-audit", "--model-run", "cp13-troubleshooting-001-audit", *options,
+    )
+    comparison = pd.DataFrame(agreement["comparison"])
+    comparison["kappa_gain"] = comparison["kappa"] - comparison["saved_kappa"]
+    display(comparison[[
+        "run_id", "context", "n", "reference_positive", "comparison_positive",
+        "saved_cutoff", "saved_kappa", "cutoff", "kappa", "kappa_gain",
+        "f1", "precision", "recall", "tp", "tn", "fp", "fn",
+    ]])
+else:
+    print("Set run_saved_agreement = True to read the saved CT 106 scores.")
+```
+
+Read `kappa_gain` from left to right as the change from the run's original
+saved cutoff to its best cutoff in the sweep. A small gain suggests that
+cutoff changes alone have little room to improve that run. The 18-stream
+diagnostic and the original full run are separate fits. Compare the rows
+by run ID and use `fp` and `fn` to see how the two fits differ.
+
+### Check 2 · Read messages the model and archive coded differently
+
+**Locate the disagreements before reading examples.** The next cell shows
+the selected model on each validation stream using its single overall cutoff.
+False-positive rate divides by the number of archived negatives in that
+stream. Miss rate divides by the number of archived positives. The rates
+help compare streams of different sizes and label frequencies.
+
+```{python}
+if agreement is not None:
+    stream_errors = pd.DataFrame(agreement["by_stream"])
+    archived_negative = stream_errors["n"] - stream_errors["reference_positive"]
+    stream_errors["false_positive_rate"] = stream_errors["fp"] / archived_negative.where(archived_negative.gt(0))
+    archived_positive = stream_errors["reference_positive"]
+    stream_errors["miss_rate"] = stream_errors["fn"] / archived_positive.where(archived_positive.gt(0))
+    print("Inspecting:", agreement["inspected_run"])
+    display(stream_errors[[
+        "talent_code", "video_id", "n", "reference_positive", "kappa",
+        "fp", "fn", "false_positive_rate", "miss_rate",
+    ]])
+```
+
+**Read the target and the preceding messages together.** The worker selects
+up to two near-cutoff and two far-from-cutoff errors per talent and error
+type. Near-cutoff errors show which decisions a small threshold change could
+flip. Far-from-cutoff errors help surface cases that would take a larger
+change. The sample is deliberately selected to expose different kinds of
+errors. Use the full stream table above to measure how often errors occur.
+
+The worker returns sample IDs and scores. This cell checks that the local
+frozen study has the same fingerprint and joins those IDs to the local chat
+text and context. A target-only model never saw those preceding rows. You
+can still read them to check how context might explain an archived label.
+Run the text cell in a private notebook session. It displays private study
+text in the kernel and writes no review file.
+
+```{python}
+from py_scripts.lib.model_training.nlp_remote import study_fingerprint
+from py_scripts.lib.model_training.study import study_path
+from py_scripts.lib.model_training.training import load_examples
+
+review_talent = None  # Set to a talent code such as "KAT2" to read fewer rows.
+
+if agreement is not None and agreement["sample"]:
+    frozen = study_path("cp13-v1")
+    if study_fingerprint(frozen) != agreement["study_sha256"]:
+        raise ValueError("The local and CT 106 frozen studies differ.")
+
+    cases = pd.DataFrame(agreement["sample"])
+    if review_talent is not None:
+        cases = cases.loc[cases["talent_code"].eq(review_talent)]
+    rows = load_examples(frozen)
+    validation_text = rows.loc[rows["split"].eq("validation"), [*ROW_KEY, "target_text", "context_text"]]
+    examples = cases.merge(validation_text, on=ROW_KEY, how="left", validate="one_to_one", indicator=True)
+    if not examples["_merge"].eq("both").all():
+        raise ValueError("Some sampled cases have no matching frozen validation message.")
+
+    for row in examples.itertuples(index=False):
+        print(f"{row.talent_code} | {row.video_id} | {row.item_id}")
+        print(f"{row.error} | {row.sample} | score {row.probability:.4f}")
+        print(f"Archive {row.archived_label} | Model {row.model_label}")
+        print("Prior rows:", row.context_text or "(none)", sep="\n")
+        print("Target:", row.target_text, end="\n\n")
+elif agreement is not None:
+    print("No validation disagreements to inspect for this run.")
+```
+
+For each case, write a short reason that names the relevant text. Ask who
+received the praise or thanks, whether the message was quoting someone,
+whether the tone changed the meaning, and whether the message offered
+outcome-based support. Mark uncertain archived calls as uncertain and keep
+the saved reference intact. If the same boundary recurs across several
+cases, look for examples on both sides of it in the **training** streams.
+After a refit, compare validation κ and the two error counts with the table
+from Check 1. A higher κ alongside fewer examples of the recurring error
+gives you evidence that the change helped.
+
+### Recorded validation comparison {#cp13-recorded-agreement}
+
+The saved-score sweep used `cp13-troubleshooting-001-audit` and all 6,939
+frozen validation messages, including 931 archived positives. It read the
+completed artifacts on CT 106. Run the two checks above to reproduce the
+table and the 24 sampled disagreements.
+
+| Saved model | Validation cutoff | Cohen’s κ | F1 | False positives | Missed positives |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `cp13-troubleshooting-001-streams-4` | 0.11037988215684891 | 0.626452 | 0.674497 | 254 | 328 |
+| `cp13-troubleshooting-001-streams-6` | 0.20233382284641266 | 0.615427 | 0.667025 | 310 | 310 |
+| `modernbert-base-prior4-001` | 0.20233382284641266 | 0.615427 | 0.667025 | 310 | 310 |
+| `modernbert-base-target-only-001` | 0.22104354202747345 | 0.610516 | 0.659429 | 242 | 354 |
+
+The 12-stream run improved κ by about 0.0005 over its saved cutoff of 0.11.
+Some sampled false positives involved praise for objects or joking compliments.
+Some missed positives contained direct thanks inside a longer message. KAT2
+missed 66 of 157 archived positives. These observations motivate a random
+error review and a controlled change to training. [Round 3 · Targeted Training Examples](03_targeted_training_examples.qmd)
+
+## 1. Match predictions to the original CP13 labels
+
+The default shows the verified aggregate results recorded from
+`cp13-troubleshooting-001-audit`. Set `audit_source` to `"saved-on-ct106"`
+to load the full report by stream when the host is reachable. To repeat
+scoring, set a new experiment prefix and select `"rerun-on-ct106"`.
+
+The audit uses the frozen study fingerprint to confirm dataset identity.
+It aligns test predictions to the original `item_id`, talent, and
+`archived_label` and checks that both runs cover the same rows. Scoring
+uses the frozen validation rows and their original archived decisions.
+
+```{python}
+audit_source = "recorded"
+recorded_run_id = "cp13-troubleshooting-001-audit"
+recorded_study_sha = "598349827bcfa0e70933bffe265c29fe1549105d1ec0b679389e0fdcd50ed58f"
+if audit_source == "recorded":
+    audit = {
+        "study_sha256": recorded_study_sha,
+        "recall_floor": 0.65,
+        "validation": {
+            mode: {"overall": {
+                "n": 6939, "reference_positive": 931, "recall": 0.6509129967776585,
+                "fn": 325, "fp": fp, "precision": precision, "kappa": kappa,
+            }}
+            for mode, fp, precision, kappa in (
+                ("target-only", 302, 0.6674008810572687, 0.6069824866476214),
+                ("prior4", 299, 0.6696132596685083, 0.6083240599140978),
+            )
+        },
+    }
+    print(f"Recorded aggregate results from {recorded_run_id}")
+elif audit_source == "saved-on-ct106":
+    audit = cp13("results", "--model-run", audit_id)
+elif audit_source == "rerun-on-ct106":
+    if audit_id == recorded_run_id:
+        raise ValueError("Choose a new experiment prefix before repeating the audit.")
+    cp13.require_gpu_worker("audit")
+    audit = cp13("audit", "--model-run", audit_id, "--recall-floor", str(recall_floor))
+else:
+    raise ValueError(f"Unknown audit source {audit_source!r}.")
+
+assert audit["recall_floor"] == recall_floor, "Set the recall floor to match the saved audit"
+assert audit["study_sha256"] == recorded_study_sha, "The audit used a different frozen study"
+for mode, comparison in audit["validation"].items():
+    print(mode, comparison["overall"])
+    if "threshold" in comparison:
+        print("Validation cutoff:", comparison["threshold"])
+    for stream in comparison.get("by_stream", ()):
+        if stream["talent_code"] == "LEI3":
+            print("LEI3 validation:", {key: stream[key] for key in ("video_id", "reference_positive", "fp", "fn")})
+for stream in audit.get("test_deltas_by_stream", ()):
+    print("Held-out test:", stream)
+if "audit_directory" in audit:
+    print("Private CT 106 audit directory:", audit["audit_directory"])
+```
+
+Run `cp13-troubleshooting-001-audit` reached the same validation recall
+of 65.09% for both models, with 325 missed positives each. Target-only
+produced 302 false positives at 66.74% precision. The context model
+produced 299 false positives at 66.96% precision. At this operating point
+the overall precision difference was small.
+
+For a row-level match, switch to `"saved-on-ct106"` and open
+`validation_predictions.csv` in the printed audit directory. Each row
+lists `item_id`, `video_id`, `talent_code`,
+the original `archived_label`, and both model probabilities. At the cutoffs
+printed by the cell, a probability at or above the cutoff means the model
+assigned CP13. The held-out test table reports false-positive and
+missed-positive changes at the original experiment cutoffs.
+
+Choose the validation recall floor from the intended use case before
+running the audit. The cell starts at 0.65. Compare false positives and
+precision at that target and record the actual
+recall achieved when ties prevent an exact match. Also report average
+precision and the number of archived positives by talent. If the context
+model makes fewer false positives at similar recall, test its validation
+cutoff on fresh held-out streams before choosing an operating point.
+
+The following helper runs the remaining comparisons against the archived
+validation labels. Run it before the stream or encoder cells.
+
+```{python}
+def diagnostic_fit(suffix, *options, checkpoint=modernbert, architecture="modernbert"):
+    cp13.require_gpu_worker("diagnostic-fit")
+    return cp13(
+        "diagnostic-fit", "--model-run", f"{prefix}-{suffix}",
+        "--checkpoint", checkpoint, "--architecture", architecture,
+        "--context", "prior4", "--epochs", "1", "--batch-size", "1",
+        "--recall-floor", str(recall_floor), *options,
+    )
+```
+
+## 2. Test whether more streams help
+
+Keep the rubric, model, input format, and evaluation rows fixed. Train on
+nested groups of whole streams while keeping representation across talents
+and checking positive support. If the learning curve is still rising,
+collect new streams with the CP13 cases that are missing from training.
+Prioritize LEI3 coverage if the error audit finds a recurring pattern there.
+For use with new talents, reserve whole talents for a separate transfer test.
+
+Record the number of streams, messages, and positive examples in each run.
+Report validation κ, precision and recall, and the spread across streams.
+Keep a fresh holdout for final confirmation after the troubleshooting choices
+are fixed.
+
+```{python}
+learning_curve = []
+for streams_per_talent in (2, 4, 6):
+    fit = diagnostic_fit(f"streams-{streams_per_talent}", "--streams-per-talent", str(streams_per_talent))
+    point = {
+        "streams": fit["training_streams"], "rows": fit["training_rows"],
+        "positives": fit["training_positives"], **fit["matched_recall"]["overall"],
+    }
+    learning_curve.append(point)
+    print(point)
+```
+
+## 3. Compare encoders on the same evidence
+
+Use the tuned TF-IDF run as the benchmark and keep ModernBERT as the
+reference encoder. If systematic errors persist after the cutoff and data
+experiments, compare a second encoder on the same frozen rows and context.
+Choose cutoffs on validation streams using the same decision rule. Report
+κ, precision, recall, F1, and confusion counts, with results by talent
+and stream where the label counts support them.
+
+CT 106 has the pinned Microsoft DeBERTa-v3-base checkpoint and its
+SentencePiece tokenizer on the dedicated model mount. Transformers
+reports its architecture as `deberta-v2`. The first CP13 preflight
+failed because the default FP16 load produced non-finite weights after
+an AdamW update. A synthetic check reproduced the failure on the first
+update. The troubleshooting worker now uses FP32 for DeBERTa and
+checks numerical results during fitting and scoring.
+
+Set `CP13_DEBERTA_CHECKPOINT_IN_CT106` in the notebook kernel environment
+to override the checkpoint path. The preflight cell loads the completed
+FP32 run by default. To repeat it, choose a new experiment prefix and set
+`reuse_saved_encoder_check` to `False`.
+[Pinned DeBERTa-v3-base checkpoint](https://huggingface.co/microsoft/deberta-v3-base/tree/8ccc9b6f36199bec6961081d44eb72fb3f7353f3)
+
+```{python}
+deberta = os.environ.get("CP13_DEBERTA_CHECKPOINT_IN_CT106") or (
+    "/mnt/model-cache/nlp-inference/Models/qualitative-codes/"
+    "base-checkpoints/deberta-v3-base/8ccc9b6f36199bec6961081d44eb72fb3f7353f3"
+)
+reuse_saved_encoder_check = True
+if reuse_saved_encoder_check:
+    encoder_check = cp13("results", "--model-run", f"{prefix}-deberta-preflight")
+else:
+    encoder_check = diagnostic_fit(
+        "deberta-preflight", "--streams-per-talent", "1",
+        checkpoint=deberta, architecture="deberta-v2",
+    )
+print(encoder_check["validation"])
+```
+
+The corrected run `cp13-troubleshooting-001-deberta-preflight` trained on
+3,576 messages from three streams and scored all 6,939 original validation
+rows. Its probabilities ranged from 0.10456 to 0.10515. At the selected
+cutoff of 0.50, it predicted no positives and achieved κ = 0.00.
+At 65.09% recall, it produced 3,932 false positives and 13.35%
+precision. ModernBERT with context produced 299 false positives at the
+same validation recall. The preflight verifies numerical stability on a
+restricted training set. The full encoder comparison remains open.
+
+```{python}
+encoder = diagnostic_fit("deberta", checkpoint=deberta, architecture="deberta-v2")
+print("ModernBERT:", audit["validation"]["prior4"]["overall"])
+print("DeBERTa:", encoder["matched_recall"]["overall"])
+```
+
+## Optional follow-up · Check the CP13 rubric on disagreements
+
+Run this separately if you want to investigate why the model disagrees
+with the original decisions. For a new, uncoded dataset, establish a
+separate reference set using the published rubric before evaluating model
+agreement on that dataset.
+
+Have a reviewer independently code a validation sample with the published
+rubric and the available preceding conversation. Sample LEI3 disagreements
+in both directions, cases near the cutoff, confident disagreements with the
+archive, and a random subset with some controls from the other talents.
+Keep archived and model labels hidden during review. Track ambiguous cases
+and adjudicate disagreements where possible. Report the random subset
+separately from the targeted audit so the latter's error rate is interpreted
+as a diagnostic.
+
+Using approved private access to the CT 106 audit directory, give the
+reviewer `validation_blind.csv` and `train_blind.csv`. Each has a
+`human_cp13` column for the final 0/1 label and a `review_note` column
+for the reason or ambiguity. Save the completed copies in the same directory
+as `validation_completed.csv` and `train_completed.csv`. Keep the
+reference files private from the reviewer. Run this cell after the validation
+review is complete:
+
+```{python}
+validation_review = cp13("review-audit", "--model-run", audit_id)
+for sample, agreement in validation_review.items():
+    print(sample, agreement)
+```
+
+Classify recurring issues, such as the wrong recipient, quotations or
+translations, jokes, and outcome-based support. Record whether the model
+or the archive disagrees with the adjudicated rubric. If clear boundary
+errors repeat, create reviewed examples from training streams. Compare
+the original and curated training sets with the same backend, input format,
+and validation streams. Track relabeling and added examples separately.
+The cell below tests relabeling of existing training rows. It requires the
+completed training review and uses the original prior-four validation
+predictions from step 1 as the baseline.
+
+```{python}
+curated = diagnostic_fit("reviewed-labels", "--training-review-id", audit_id)
+print("Changed labels:", curated["selection"]["changed_labels"])
+print("Original:", audit["validation"]["prior4"]["overall"])
+print("Reviewed:", curated["matched_recall"]["overall"])
+```
+
+Run new fitting, prediction, and evaluation through authenticated
+`pve-nlp` and CT 106. Keep row-level audit and prediction files in their
+governed storage. Record run IDs, study fingerprints, cutoffs, and aggregate
+results here as each check finishes.
+[Model-training workflow and storage](../../../lib/model_training/README.md)

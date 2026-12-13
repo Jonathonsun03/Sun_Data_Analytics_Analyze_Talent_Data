@@ -126,6 +126,7 @@ bin/linux/render_reports/bundle_B/run_bundle_B_render_only.sh \
 
 ## Notes / Limitations
 
-Bundle B is revenue-dependent and assumes monetary data is available for the talent.
-
-For streamers without monetary data, use a non-monetary Bundle B variant organized around views, engagement, retention consistency, timing effects, collaboration effects, and topic/tag distributions without revenue-based scoring.
+The maintained Bundle B artifact builder requires both analytics and monetary
+data. A variant for talents without monetary data would need separate analysis
+and scoring based on views, engagement, retention, timing, collaboration, and
+topic or tag performance.

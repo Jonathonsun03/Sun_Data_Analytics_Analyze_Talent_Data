@@ -114,7 +114,7 @@ def run_manifest(study_dir, study, metadata_dir, weights_dir, model_dir, checkpo
     packages = ["pandas", "numpy", "scikit-learn"]
     runtime = {"device": "cpu"}
     hyperparameters = {key: report[key] for key in ("epochs", "batch_size", "context", "threshold", "selection")}
-    if report["backend"] == "modernbert":
+    if report["backend"] in {"modernbert", "deberta-v2"}:
         import torch
 
         from py_scripts.lib.model_training.modernbert import LEARNING_RATE, MAX_LENGTH
@@ -122,10 +122,11 @@ def run_manifest(study_dir, study, metadata_dir, weights_dir, model_dir, checkpo
         packages.extend(["torch", "transformers"])
         gpu = torch.cuda.get_device_properties(torch.cuda.current_device())
         runtime = {"device": "cuda", "gpu": gpu.name, "gpu_uuid": str(getattr(gpu, "uuid", ""))}
-        hyperparameters.update(
-            learning_rate=LEARNING_RATE, max_length=MAX_LENGTH,
-            attention="eager", reference_compile=False,
-        )
+        hyperparameters.update(learning_rate=LEARNING_RATE, max_length=MAX_LENGTH)
+        if report["backend"] == "modernbert":
+            hyperparameters.update(attention="eager", reference_compile=False)
+        else:
+            hyperparameters["training_dtype"] = "float32"
     return {
         "run_id": metadata_dir.name,
         "experiment_type": report.get("experiment_type", "full"),

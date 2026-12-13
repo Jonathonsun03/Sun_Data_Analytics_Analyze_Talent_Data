@@ -4,8 +4,7 @@
 
 The unified DuckDB's `catalog.videos` is the current title inventory. Each row
 has a `video_id`, current title, talent, availability, and related metadata.
-Collection updates that catalog. Classification reads it directly; it does not
-read `notes/titles.csv` or a raw-title export.
+Collection updates that catalog, and classification reads it directly.
 
 The batch builder selects available videos without a result for the current
 title hash and active `title_version_id`. It excludes paused talents. A new

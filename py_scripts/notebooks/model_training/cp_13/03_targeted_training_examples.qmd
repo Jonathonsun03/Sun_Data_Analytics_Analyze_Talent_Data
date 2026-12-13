@@ -1,0 +1,381 @@
+---
+title: "CP13 Round 3 · Targeted Training Examples"
+subtitle: "Affectionate Appraisal and Thanks · Chat Monetary Growth v1"
+jupyter: python3
+execute:
+  enabled: false
+format:
+  html:
+    toc: true
+    embed-resources: true
+---
+
+**Research question.** Can we reproduce more archived CP13 decisions by
+giving a small set of contrast examples more weight during training?
+Round 2's 12-stream ModernBERT run reached validation κ of **0.6265**, with
+254 false positives and 328 missed positives. The Round 3 control reproduced
+validation κ of **0.6265**. The praise-recipient fit reached **0.6238**, with
+84 fewer false positives and 51 more missed positives. The target-versus-context
+fit reached **0.6033**, with 20 fewer false positives and 39 more missed positives
+than the control. The control has the highest validation κ. [Round 1 · Baseline and Context](01_baseline_and_context.qmd)
+[Round 2 · Validation and Error Audit](02_validation_and_error_audit.qmd#cp13-recorded-agreement)
+
+CP13 codes chat messages that express affection, thanks, compliments, or
+appreciative appraisal directed toward the streamer or community members.
+The same word can cross the boundary. “Cute” directed at a streamer can
+qualify, while “cute” describing an object can fall outside the code. This
+experiment reproduces the archived decisions from the frozen `cp13-v1`
+study under `chat_monetary_growth_v1`. [Full rubric and examples](01_baseline_and_context.qmd#what-the-model-should-reproduce)
+
+## 1. Set up the experiment
+
+Open the `.qmd` source in VS Code, select the analytics workspace's
+`.venv/bin/python` kernel, then click **Run Cell** on the Python block below.
+It starts with `import sys` and prints `Ready for cp13-v1` when it finishes.
+
+```{python}
+import sys
+from pathlib import Path
+
+import pandas as pd
+from IPython.display import display
+
+cwd = Path.cwd()
+repo = next(path for path in (cwd, *cwd.parents) if (path / "py_scripts/run/model_training/cp13.py").is_file())
+if str(repo) not in sys.path:
+    sys.path.insert(0, str(repo))
+
+from py_scripts.lib.model_training.example_config import load_example_config
+from py_scripts.lib.model_training.notebook_review import TrainingReview, validation_review
+from py_scripts.lib.model_training.notebook_runner import CP13Runner
+from py_scripts.lib.model_training.study import study_path
+from py_scripts.lib.model_training.targeted_examples import BASELINE_RUN, TARGET_WEIGHT
+
+study_id = "cp13-v1"
+audit_run = "cp13-troubleshooting-001-audit"
+control_id = "cp13-round3-001-control"
+config_dir = repo / "py_scripts/notebooks/model_training/cp_13/training_examples"
+example_sets = {
+    "Praise recipient": {
+        "config": "01_praise_recipient.toml",
+        "frozen": "cp13-round3-001-contrasts",
+        "run_id": "cp13-round3-001-weighted",
+    },
+    "Target vs. context": {
+        "config": "02_target_appreciation_vs_context.toml",
+        "frozen": "cp13-round3-002-contrasts",
+        "run_id": "cp13-round3-002-weighted",
+    },
+}
+cp13 = CP13Runner(repo, study_id)
+training_review = None
+reviewed_examples = {}
+refits = None
+print(f"Ready for {study_id}. Preview both example sets in section 2 to prepare the second fit.")
+```
+
+### Run the remaining steps
+
+If the control and praise-recipient fit are complete, start at item 2. Use
+the links to jump to the Python cells. Quarto Preview displays the notebook
+without executing them.
+
+1. [Fit the control](#cp13-round3-fit). This cell loads its saved result if it has already finished.
+2. [Preview both example sets](#cp13-round3-example-sets) if you want to review the messages. Both sets are already frozen and staged on CT 106.
+3. [Run the weighted fits](#cp13-round3-weighted). Run **4B** for the new target-versus-context fit. **4A** loads the completed praise-recipient fit.
+4. [Compare validation results](#cp13-round3-validation) to see both weighted fits against the same control.
+5. [Score the held-out streams](#cp13-round3-holdout) after reviewing validation.
+
+[Example set index](training_examples/README.md)
+[Notebook runner](../../../lib/model_training/notebook_runner.py)
+[Example review](../../../lib/model_training/notebook_review.py)
+[Comparison tables](../../../lib/model_training/notebook_results.py)
+
+## 2. Review or prepare contrast examples
+
+### Optional: sample disagreements on validation
+
+The Round 2 near- and far-cutoff examples were chosen to show different
+kinds of errors. Here we draw up to ten random disagreements per talent
+and error type at the same validation cutoff using seed 13. Ten missed
+positives and ten false positives per talent gives each type space in your
+review. Use the full Round 2 error table for rates and describe frequencies
+from this sample within each group. Review who or what receives the praise,
+whether gratitude is embedded in other text, and whether the archive's label
+is clear from the message and context. The cutoffs and archived labels stay
+fixed during this review.
+
+The worker returns only identifiers and scores. The following cell joins
+them to the frozen text on analytics. Run it in a private session. It writes
+no file. Use the observations to choose a boundary to test, then find new
+examples of that boundary in the training streams.
+
+```{python}
+print("Reading saved validation scores on CT 106. The launcher may need to wake the host.", flush=True)
+audit = cp13(
+    "agreement-audit", "--model-run", audit_run, "--inspect-run", BASELINE_RUN,
+    "--random-per-group", "10",
+)
+sample = validation_review(study_path(study_id), audit)
+with pd.option_context("display.max_colwidth", None, "display.max_rows", None):
+    display(sample)
+```
+
+### Optional: find examples in the original 12 training streams {#cp13-round3-training-search}
+
+Click **Run Cell** to search the local frozen study. The results show private
+study text in your interactive session. The search reconstructs Round 2's
+four training streams per talent.
+Change `search_terms` to find candidates for the boundary you chose. Search
+hits are leads. Read each target and its preceding context, then choose
+clear archived positives and negatives that use similar wording. Leave
+uncertain examples out. The fit worker verifies that these streams match the
+saved 12-stream manifest before accepting any selected row.
+
+```{python}
+search_terms = ["cute", "thanks", "thank you"]
+print("Searching the frozen training streams on analytics.", flush=True)
+training_review = TrainingReview(study_path(study_id))
+counts, candidates = training_review.search(search_terms)
+print(f"Found {counts.sum():,} matching messages across {len(training_review.videos)} training streams.")
+with pd.option_context("display.max_colwidth", None):
+    display(counts, candidates)
+```
+
+### Preview both example sets {#cp13-round3-example-sets}
+
+Each TOML selects 48 existing rows from the same 12 training streams, with
+eight archived positives and eight archived negatives per talent. The
+[praise-recipient set](training_examples/01_praise_recipient.toml) tests who
+or what receives the praise. The
+[target-versus-context set](training_examples/02_target_appreciation_vs_context.toml)
+tests whether the target itself expresses appreciation. Run the cell to see
+both sets with their archived labels and preceding messages.
+
+| Fit | Rows that get extra weight | Validation status |
+| --- | --- | --- |
+| Control | Every row has weight 1 | Complete, κ = 0.6265 |
+| Praise recipient | Set 01, praise aimed at a person versus something else | Complete, κ = 0.6238 |
+| Target vs. context | Set 02, appreciation in the target versus its preceding messages | Complete, κ = 0.6033 |
+
+```{python}
+if training_review is None:
+    training_review = TrainingReview(study_path(study_id))
+reviewed_examples = {}
+with pd.option_context("display.max_colwidth", None):
+    for name, variant in example_sets.items():
+        examples = load_example_config(config_dir / variant["config"])
+        preview = training_review.preview(examples)
+        reviewed_examples[name] = examples
+        print(f"{name}: {len(preview)} examples from {variant['config']}.")
+        display(preview)
+```
+
+### Freeze the target-versus-context set
+
+Freezing copies the selected item IDs, archived labels, boundary name, and
+study fingerprint into `examples.json`. Training reads that snapshot by
+its name, `cp13-round3-002-contrasts`. The message text and preceding rows
+still come from the original `cp13-v1` frozen study.
+
+| Location | What it contains |
+| --- | --- |
+| [Editable TOML](training_examples/02_target_appreciation_vs_context.toml) | The authored list of positive and negative training IDs for Set 02. |
+| Analytics DataLake under `Processed/Talent_Data/model_training/cp13-v1-targeted-examples/cp13-round3-002-contrasts/examples.json` | The frozen snapshot tied to the study fingerprint. The cell below prints its resolved path on analytics. |
+| CT 106 at `/mnt/cp13-studies/model_training/cp13-v1-targeted-examples/cp13-round3-002-contrasts/examples.json` | The exact snapshot staged on the worker's read-only study mount. |
+
+Both copies were verified on December 5, 2026 with SHA-256
+`e882c2d6ac851e8a91406d5076aab63bcc9d866c9f3c4aeb5d572cedd061a52e`.
+Set 02 is ready for [4B](#cp13-round3-target-context). Run this cell only if
+you want to check the local snapshot against the preview. [Example-set checks](../../../lib/model_training/targeted_examples.py)
+
+```{python}
+name = "Target vs. context"
+if name not in reviewed_examples:
+    raise ValueError("Run Preview both example sets first.")
+path = training_review.freeze(example_sets[name]["frozen"], reviewed_examples[name])
+print(f"Frozen example set is ready at {path}.")
+```
+
+## 3. Fit the control model {#cp13-round3-fit}
+
+This is the standard model fit. It starts from the pinned ModernBERT base
+checkpoint, uses the original 12 streams, and gives every training row
+weight **1**. The `targeted-fit` command runs the control when called with
+the control run ID alone. The cell displays its validation κ when it
+finishes. `cp13-round3-001-control` is already complete and should load at
+about **0.6265**.
+
+```{python}
+control = cp13.run_or_load("targeted-fit", control_id)
+print(f"Control validation κ = {control['validation']['overall']['kappa']:.4f}")
+```
+
+## 4. Fit each weighted model {#cp13-round3-weighted}
+
+Each weighted fit starts from the **same base checkpoint** as the control.
+All three fits use the same rows, archived labels, training order, seed,
+context, epoch count, batch size, and optimizer. Passing `--example-set` to
+`targeted-fit` gives the 48 rows listed in that snapshot **2×** loss weight.
+Every other row keeps weight **1**. This experiment changes which rows get
+extra weight. At batch size one, it scales the selected row's gradient
+before the optimizer adapts its update. The example shows the multiplier on
+three made-up rows. [Training loop](../../../lib/model_training/modernbert.py)
+[Matched experiment implementation](../../../lib/model_training/targeted_fit.py)
+
+```{python}
+# The same toy losses, with one selected negative and one selected positive.
+toy = pd.DataFrame({"archived_label": [0, 1, 1], "loss": [0.8, 0.4, 0.3], "selected": [True, True, False]})
+toy["weight"] = toy["selected"].map({True: TARGET_WEIGHT, False: 1.0})
+toy["weighted_loss"] = toy["loss"] * toy["weight"]
+display(toy)
+```
+
+### 4A. Praise recipient
+
+Run this cell after the control finishes. It loads the earlier weighted
+fit with validation κ of **0.6238**. Each fit uses the same validation
+messages and exact κ sweep to select its own cutoff.
+
+```{python}
+cp13.require_completed(control_id, "Fit the control model")
+variant = example_sets["Praise recipient"]
+praise_recipient = cp13.run_or_load("targeted-fit", variant["run_id"], "--example-set", variant["frozen"])
+print(f"Praise recipient validation κ = {praise_recipient['validation']['overall']['kappa']:.4f}")
+```
+
+### 4B. Target versus context {#cp13-round3-target-context}
+
+This set is ready on CT 106. Run the cell to launch this variant under its
+own run ID, or load its saved metrics when the fit is already complete.
+
+```{python}
+cp13.require_completed(control_id, "Fit the control model")
+variant = example_sets["Target vs. context"]
+target_vs_context = cp13.run_or_load("targeted-fit", variant["run_id"], "--example-set", variant["frozen"])
+print(f"Target vs. context validation κ = {target_vs_context['validation']['overall']['kappa']:.4f}")
+```
+
+If the VS Code Interactive session is still running an older Setup cell, you
+can start the pending fit from a terminal at the repository root. Here is
+what each part of the command points to:
+
+- `QUALITATIVE_NLP_CODE_ROOT=/opt/sun-data-analytics-cp13-troubleshooting`
+  selects the existing code checkout on **CT 106**. The earlier control and
+  praise-recipient fits used that checkout too.
+- `--example-set cp13-round3-002-contrasts` tells the worker which frozen
+  `examples.json` to read from the study mount.
+- `--model-run cp13-round3-002-weighted` names the new fit. The worker saves
+  its manifest, metrics, and validation predictions under that run ID in the
+  CP13 experiment directory. The model weights go into the matching model
+  cache directory. [Artifact locations](../../../lib/model_training/README.md#experiment-artifacts)
+
+Once the fit finishes, use the validation comparison cell to load its saved
+result.
+
+```bash
+QUALITATIVE_NLP_CODE_ROOT=/opt/sun-data-analytics-cp13-troubleshooting \
+  .venv/bin/python py_scripts/run/model_training/cp13.py --study cp13-v1 \
+  targeted-fit --model-run cp13-round3-002-weighted \
+  --example-set cp13-round3-002-contrasts
+```
+
+## 5. Compare validation results {#cp13-round3-validation}
+
+Read each weighted fit against the same control, then compare the two
+weighted rows. Look for higher κ and check how each fit changes false
+positives and misses. The per-talent changes show whether the
+target-versus-context set helps KAT2 and what happens for AVA1 and LEI3.
+You can run this cell as soon as the control is ready. It marks any
+unfinished weighted fits as pending and shows their results once completed.
+
+The saved `cp13-round3-002-weighted` run raised AVA1 κ from 0.6514 to 0.6545.
+It lowered LEI3 κ from 0.5813 to 0.5609 and KAT2 κ from 0.5754 to 0.4635.
+KAT2 had 57 false positives and 86 missed positives, up from 53 and 66 in
+the control. This run's largest loss was on the talent that motivated it.
+
+```{python}
+from importlib import reload
+
+from IPython.display import display
+
+from py_scripts.lib.model_training import notebook_results
+from py_scripts.lib.model_training.notebook_runner import CP13Runner
+
+# Refresh the table code when this interactive kernel predates a notebook update.
+notebook_results = reload(notebook_results)
+comparison_runner = CP13Runner(repo, study_id)
+refits = {
+    "control": comparison_runner.require_completed(control_id, "Fit the control model"),
+}
+for name, variant in example_sets.items():
+    run = comparison_runner.completed_result(variant["run_id"])
+    if run is None:
+        print(f"Pending: {name} ({variant['run_id']}).")
+    else:
+        refits[name] = run
+validation = notebook_results.validation_reports(
+    refits, {name: variant["frozen"] for name, variant in example_sets.items()},
+)
+print("Validation cutoffs:", {role: run["threshold"] for role, run in refits.items()})
+overall, changes, by_talent, talent_changes = notebook_results.comparison_tables(validation)
+print("Overall metrics")
+display(overall)
+print("Metrics by talent")
+display(by_talent)
+if not changes.empty:
+    print("Overall changes from the control. Negative FP or FN values mean fewer errors.")
+    display(changes)
+    print("Changes from the control by talent")
+    display(talent_changes)
+```
+
+## 6. Confirm on the held-out streams with the cutoffs locked {#cp13-round3-holdout}
+
+Review both validation results before running this cell. It compares the
+control with the weighted fit that has the highest validation κ, provided it
+beats the control. The worker checks the pair's manifests and model checksums,
+then uses the recorded validation cutoffs on the original held-out streams.
+New streams would supply a separate confirmation before deployment.
+
+```{python}
+if refits is None or not example_sets.keys() <= refits.keys():
+    raise ValueError("Finish both weighted fits and run the validation comparison first.")
+candidate = max(example_sets, key=lambda name: validation[name]["overall"]["kappa"])
+if validation[candidate]["overall"]["kappa"] <= validation["control"]["overall"]["kappa"]:
+    print("The control has the best validation agreement. Held-out scoring skipped.")
+else:
+    variant = example_sets[candidate]
+    holdout_id = variant["run_id"].removesuffix("-weighted") + "-holdout"
+    holdout = comparison_runner.run_or_load(
+        "targeted-holdout", holdout_id, "--control-run", control_id, "--weighted-run", variant["run_id"],
+    )
+    display(*notebook_results.comparison_tables({"control": holdout["control"], candidate: holdout["weighted"]}))
+```
+
+## Next session · Round 4 model capacity comparison {#cp13-round4-plan}
+
+Keep `cp13-round3-001-control`, the unweighted 12-stream ModernBERT-base fit,
+as the CP13 candidate. It reached validation κ of **0.6265** overall and
+**0.5754** for KAT2, with **66 KAT2 misses**. The two weighted variants
+reached **0.6238** and **0.6033** overall. The next experiment tests model
+capacity with ModernBERT-large as a separate challenger.
+
+1. Pin the ModernBERT-large checkpoint and record its revision or checksums.
+   Run a small training, validation, save, and reload check on CT 106's
+   8 GiB GTX 1080. Record peak CUDA memory and confirm that the saved bundle
+   reproduces its predictions before attempting the full fit.
+2. Fit ModernBERT-large from its pretrained checkpoint with a new run ID.
+   Reuse `cp13-v1`, the same 12 training streams, archived labels, equal row
+   weights, prior-four context, seed, and training settings. Record any
+   settings the larger model requires so they can be considered when
+   interpreting the comparison.
+3. Select the cutoff using the same exact κ sweep on the frozen validation
+   rows. Compare against the saved base control on overall and per-talent κ,
+   KAT2 misses, and false positives at matched recall.
+4. If the challenger improves agreement and reduces KAT2 misses without a
+   substantial rise in false positives, lock the checkpoint and cutoff
+   before running the held-out comparison. Keep the base control as the
+   candidate pending that confirmation.
+
+[CT 106 capability audit](../../../lib/model_training/README.md#proxmox-nlp-capability-audit)

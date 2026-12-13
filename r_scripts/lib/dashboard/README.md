@@ -27,6 +27,11 @@ calls `dashboard_creator_overview()` in `data/creator_session.R`. That result
 holds the applied talent and dates. Subsequent reads use that selection,
 even when the user has edited the sidebar without clicking Apply.
 
+`ui/snapshot_ranges.R` sets the editable dates to the last 7, 30 or 90
+calendar days, including the selected talent’s latest available snapshot.
+Ranges stop at the earliest available date. All time restores both bounds.
+Check that the dates change immediately and plots refresh only on Apply.
+
 - `data/snapshot_queries.R` selects the latest eligible date for analytics
   and monetary rows independently, after the catalog joins. A video absent
   from that date stays absent. Overview also reads title classifications.

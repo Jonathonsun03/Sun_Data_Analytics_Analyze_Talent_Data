@@ -74,7 +74,7 @@ Weekend vs weekday distribution, day-of-week contribution, collaboration effecti
 - Batch (comma-separated):
   `Rscript r_scripts/run/bundles/bundle_A/render_bundle_A.R --talents "Ava,Avaritia"`
 - Batch from file (one talent per line):
-  `Rscript r_scripts/run/bundles/bundle_A/render_bundle_A.R --talents-file notes/talent_list.txt`
+  `Rscript r_scripts/run/bundles/bundle_A/render_bundle_A.R --talents-file /path/to/talent_list.txt`
 - Render all available talents:
   `Rscript r_scripts/run/bundles/bundle_A/render_bundle_A.R --all`
 - Default output routing for direct runs:

@@ -43,11 +43,84 @@ def parse_args():
     results = commands.add_parser("results", help="Read a completed NLP experiment")
     results.add_argument("--model-run", type=validate_run_id, required=True)
     check = commands.add_parser("check-nlp", help="Verify CT 106, frozen data, model paths and CUDA")
-    for worker in (train, small_test, results, check):
+    diagnostics = diagnostic_parsers(commands)
+    for worker in (train, small_test, results, check, *diagnostics):
         worker.add_argument("--worker-study-sha256", help=argparse.SUPPRESS)
     human = commands.add_parser("score-human")
     human.add_argument("completed_csv", type=Path)
     return parser.parse_args()
+
+
+def diagnostic_parsers(commands):
+    audit = commands.add_parser("audit", help="Score the saved ModernBERT variants and prepare blind reviews")
+    audit.add_argument("--recall-floor", type=float, default=0.65)
+    agreement = commands.add_parser(
+        "agreement-audit", help="Compare saved validation scores at maximum kappa",
+    )
+    agreement.add_argument("--inspect-run", type=validate_run_id, help="Review this run's disagreements")
+    agreement.add_argument("--random-per-group", type=int, help="Sample this many errors per talent and error type")
+    agreement.add_argument(
+        "--model-run", type=validate_run_id, required=True, help="Saved context audit run ID",
+    )
+    review = commands.add_parser("review-audit", help="Summarize a completed blind validation review")
+    fit = commands.add_parser("diagnostic-fit", help="Fit a validation-only data or encoder comparison")
+    fit.add_argument("--checkpoint", type=Path, required=True)
+    fit.add_argument("--architecture", choices=("modernbert", "deberta-v2"), default="modernbert")
+    fit.add_argument("--context", choices=("target-only", "prior4"), default="prior4")
+    fit.add_argument("--epochs", type=int, default=1)
+    fit.add_argument("--batch-size", type=int, default=1)
+    fit.add_argument("--recall-floor", type=float, default=0.65)
+    variant = fit.add_mutually_exclusive_group()
+    variant.add_argument("--streams-per-talent", type=int)
+    variant.add_argument("--training-review-id", type=validate_run_id)
+    targeted = commands.add_parser("targeted-fit", help="Refit the 12-stream control or weight frozen contrasts")
+    targeted.add_argument("--example-set", type=validate_run_id, help="Frozen contrast set for the weighted fit")
+    holdout = commands.add_parser("targeted-holdout", help="Compare two completed refits at their locked cutoffs")
+    holdout.add_argument("--control-run", type=validate_run_id, required=True)
+    holdout.add_argument("--weighted-run", type=validate_run_id, required=True)
+    for command in (audit, review, fit, targeted, holdout):
+        command.add_argument("--model-run", type=validate_run_id, required=True)
+    return audit, agreement, review, fit, targeted, holdout
+
+
+def diagnostic_worker(args, path):
+    if args.command == "audit":
+        from py_scripts.lib.model_training.troubleshooting import audit_runs
+
+        return audit_runs(path, args.worker_study_sha256, args.model_run, args.recall_floor)
+    if args.command == "agreement-audit":
+        from py_scripts.lib.model_training.agreement_audit import agreement_audit
+
+        require_study_allowed()
+        return agreement_audit(
+            path, args.worker_study_sha256, args.model_run, args.inspect_run, args.random_per_group,
+        )
+    if args.command in {"targeted-fit", "targeted-holdout"}:
+        from py_scripts.lib.model_training.targeted_fit import evaluate_holdout, fit_targeted
+
+        require_study_allowed()
+        if args.command == "targeted-fit":
+            return fit_targeted(path, args.worker_study_sha256, args.model_run, args.example_set)
+        return evaluate_holdout(
+            path, args.worker_study_sha256, args.model_run, args.control_run, args.weighted_run,
+        )
+    audit_id = args.model_run if args.command == "review-audit" else args.training_review_id
+    audit_dir = None
+    if audit_id is not None:
+        audit_dir, _ = experiment_paths(audit_id, require_cache=False)
+        report = json.loads((audit_dir / "metrics.json").read_text(encoding="utf-8"))
+        if report["study_sha256"] != args.worker_study_sha256:
+            raise ValueError("The review is from another frozen study")
+    if args.command == "review-audit":
+        from py_scripts.lib.model_training.troubleshooting_review import read_review, review_agreement
+
+        require_study_allowed()
+        return review_agreement(read_review(audit_dir, "validation"))
+    from py_scripts.lib.model_training.troubleshooting_fit import fit_diagnostic
+
+    metadata, weights = experiment_paths(args.model_run)
+    require_study_allowed()
+    return fit_diagnostic(path, metadata, weights, args, audit_dir)
 
 
 def run_worker(args, path):
@@ -55,6 +128,9 @@ def run_worker(args, path):
     if study_fingerprint(path) != args.worker_study_sha256:
         raise RuntimeError(f"CT 106 does not see the caller's frozen study at {path}")
 
+    diagnostics = ["audit", "agreement-audit", "review-audit", "diagnostic-fit", "targeted-fit", "targeted-holdout"]
+    if args.command in diagnostics:
+        return diagnostic_worker(args, path)
     if args.command == "check-nlp":
         metadata, weights = experiment_paths("check")
         try:
@@ -66,6 +142,7 @@ def run_worker(args, path):
             "study_sha256": args.worker_study_sha256,
             "metadata_experiments": str(metadata.parent),
             "weights_experiments": str(weights.parent),
+            "diagnostics": diagnostics,
             "cuda": bool(torch and torch.cuda.is_available()),
             "gpu": torch.cuda.get_device_name() if torch and torch.cuda.is_available() else None,
         }
@@ -106,7 +183,9 @@ def main():
     elif args.worker_study_sha256 is not None:
         results = run_worker(args, path)
     else:
-        uses_weights = args.command in {"train", "small-training-test"}
+        uses_weights = args.command in {
+            "train", "small-training-test", "audit", "diagnostic-fit", "targeted-fit", "targeted-holdout",
+        }
         if uses_weights:
             require_study_allowed()
         run_on_nlp(sys.argv[1:], path, verify_store=uses_weights)

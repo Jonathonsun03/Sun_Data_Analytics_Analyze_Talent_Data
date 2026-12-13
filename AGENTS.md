@@ -4,6 +4,14 @@
 - This repository is the main code-writing workspace.
 - Keep project-specific prompts in `prompts/` within this repository.
 
+## Notes and workflow documentation
+
+- File research references and evidence in Obsidian under `02_Areas/Research & Work/Sources/Sun Data Analytics`. File personal working notes, pricing, session notes, and historical handoffs under `02_Areas/Research & Work/Notes/Sun Data Analytics`. For talent findings, record the source and scope, evidence counts, and definitions needed to reproduce the interpretation.
+- In the Sun Data Analytics vault, reserve Archive for approaches attempted or implemented and later abandoned, replaced, or discontinued. Keep historical decisions, implementation logs, proposals, unfinished work, and earlier versions of continuing methods with their subjects. Keep mixed notes together and explain which part was discontinued. For archived approaches, attribute the outcome and record the documented reason and replacement when known. Leave uncertain cases in place and flag the uncertainty.
+- Resolve the vault from `OBSIDIAN_VAULT_ROOT` in the local, ignored `.env`. Verify the vault and project folder before writing. If a session cannot write to that location, return the note in the session for filing. Do not recreate a repository notes folder or make a processing workflow depend on Obsidian.
+- Document current architecture, operating instructions, validation steps, and handoffs between stages in the nearest workflow README. Put durable rules that agents must follow in the applicable `AGENTS.md`. Keep maintained model task instructions in `prompts/` and generated output and logs in the DataLake.
+- Match maintained prompt categories and filenames to their shell entrypoints where the pairing is one-to-one. Keep per-stream summaries, cumulative channel summaries, and deeper thematic analyses in their existing output families. Use the maintained orchestrator and its talent scope when running only part of the workflow.
+
 ## Choose R, Python, and prompts
 - First identify the deliverable and the maintained workflow that will produce it. Extend that workflow in its current language. For a new workflow, use the rules below; do not create parallel R and Python implementations without a concrete need.
 - Choose R when the primary deliverable is a statistical analysis, model, visualization, Quarto report/dashboard, or data publication that builds on the maintained R lakehouse helpers. Examples: an ENA analysis, a report bundle, or publishing a qualitative coding dataset.
@@ -19,7 +27,7 @@
 - Read raw and intermediate data from `/mnt/datalake/`.
 - Write non-code outputs, reports, and rendered artifacts to the configured DataLake.
 - Resolve the configured talent DataLake root with the existing language-specific path helper; the local, untracked `.env` may set `TALENT_DATA_ROOT` (or `TALENT_DATALAKE_ROOT`) for this machine. Do not hard-code a host mount path in a script.
-- Keep raw source files under the configured `Talent_data` root read-only. Write derived shared outputs under its sibling `Processed/` tree, organized by workflow. Store CT 106 qualitative model artifacts in its dedicated `Models/qualitative-codes/` trees as described below. Write run logs under the existing DataLake `Logs/` or `Processed/Logs/` convention used by that workflow. Do not write generated CSVs or logs to `notes/`, `prompts/`, or the repository root.
+- Keep raw source files under the configured `Talent_data` root read-only. Write derived shared outputs under its sibling `Processed/` tree, organized by workflow. Store CT 106 qualitative model artifacts in its dedicated `Models/qualitative-codes/` trees as described below. Write run logs under the existing DataLake `Logs/` or `Processed/Logs/` convention used by that workflow. Do not write generated CSVs or logs to `prompts/` or the repository root.
 - Use a specific output path override only when the caller explicitly supplies one. Preserve canonical database and publisher paths for workflows that already define them; do not create a parallel file as authoritative state.
 
 ## Qualitative coding models

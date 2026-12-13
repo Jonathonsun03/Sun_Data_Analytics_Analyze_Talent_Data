@@ -13,6 +13,7 @@ from pathlib import Path
 from urllib.request import ProxyHandler, Request, build_opener
 from uuid import uuid4
 
+from py_scripts.lib.model_training.nlp_startup import ensure_nlp_ready, ssh_command, verify_hostname
 from py_scripts.lib.utils.env import load_repo_env
 
 PVE_NODE = "pve-nlp"
@@ -79,21 +80,13 @@ def worker_command(arguments, *, verify_store=False):
         "/usr/sbin/runuser", "-u", worker_user, "--", "env", *env,
         str(python), str(runner), *arguments,
     ])
-    ct_script = (
-        f'test "$(hostname -s)" = {CONTAINER} || '
-        '{ echo "Unexpected CT 106 hostname" >&2; exit 69; }; ' + f"exec {worker}"
-    )
+    ct_script = verify_hostname(CONTAINER, "CT 106") + f"exec {worker}"
     host_script = (
-        f'test "$(hostname -s)" = {PVE_NODE} || '
-        '{ echo "Unexpected Proxmox node" >&2; exit 69; }; '
+        verify_hostname(PVE_NODE, "Proxmox NLP")
         + (model_store_check(cache_mount) if verify_store else "")
         + "exec " + shlex.join(["/usr/sbin/pct", "exec", CONTAINER_ID, "--", "/bin/sh", "-c", ct_script])
     )
-    return [
-        "ssh", "-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
-        "-o", "ConnectTimeout=8", "-o", "ServerAliveInterval=15", "-o",
-        "ServerAliveCountMax=3", f"{user}@{host}", host_script,
-    ]
+    return [*ssh_command(f"{user}@{host}"), host_script]
 
 
 def run_on_nlp(arguments, study_dir, *, capture=False, verify_store=False):
@@ -101,6 +94,7 @@ def run_on_nlp(arguments, study_dir, *, capture=False, verify_store=False):
         [*arguments, "--worker-study-sha256", study_fingerprint(study_dir)],
         verify_store=verify_store,
     )
+    ensure_nlp_ready(command[:-1], PVE_NODE, CONTAINER_ID, CONTAINER)
     result = subprocess.run(command, capture_output=capture, text=True, check=False)
     if result.returncode:
         message = "Proxmox NLP command failed"

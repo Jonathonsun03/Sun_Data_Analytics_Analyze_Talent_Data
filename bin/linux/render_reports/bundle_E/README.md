@@ -72,3 +72,17 @@ Bundle E currently runs:
 It does not yet have separate interpretation or editorial rewrite stages in the
 Linux wrapper tree. The full-pipeline wrapper accepts no-interpretation and skip
 flags for compatibility and ignores them.
+
+## Data and artifact contracts
+
+- `r_scripts/lib/plots/report/bundle_e/bundle_e_panel_prep.R` builds the
+  longitudinal panel with one row per video ID and snapshot date. Publish date
+  anchors video age. Preserve repeated observations for growth calculations.
+- `r_scripts/lib/plots/report/bundle_e/bundle_e_summary_metrics.R` derives
+  video-level summaries from the panel. Use video ID for metadata joins and
+  retain the distinction between live streams, uploads, and shorts.
+- Artifact generation writes figures, tables, `bundle_e_ai_inputs.json`, and
+  `bundle_e_artifact_manifest.json` under the talent's
+  `reports/bundle_E/artifacts/` directory in the configured DataLake.
+- The [Bundle E description](../../../../r_scripts/run/bundles/bundle_e/bundle_e_desc.md)
+  defines the report questions and interpretation guardrails.

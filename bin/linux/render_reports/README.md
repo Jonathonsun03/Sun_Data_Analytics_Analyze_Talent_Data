@@ -217,7 +217,7 @@ bin/linux/render_reports/run_bundle_A_report.sh \
 Batch from file:
 
 ```bash
-bin/linux/render_reports/run_bundle_A_report.sh --talents-file notes/talent_list.txt --window-days 30 --input-source datalake
+bin/linux/render_reports/run_bundle_A_report.sh --talents-file /path/to/talent_list.txt --window-days 30 --input-source datalake
 ```
 
 All talents from selected input source root:
@@ -654,13 +654,14 @@ bin/linux/render_reports/run_monthly_bundle_reports.sh \
 Cron example (run at 03:00 on the 1st day of every month):
 
 ```cron
-0 3 1 * * cd /home/jonathon/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data && bin/linux/render_reports/run_monthly_bundle_reports.sh --input-source datalake --input-root /mnt/datalake/DataLake/Sun_Data_Analytics/Talent_data --datalake-root /mnt/datalake/DataLake/Sun_Data_Analytics/Talent_data >> /home/jonathon/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data/notes/logs/monthly_bundle_reports.log 2>&1
+0 3 1 * * cd /home/jonathon/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data && bin/linux/render_reports/run_monthly_bundle_reports.sh --input-source datalake --input-root /mnt/datalake/DataLake/Sun_Data_Analytics/Talent_data --datalake-root /mnt/datalake/DataLake/Sun_Data_Analytics/Talent_data >> /mnt/datalake/DataLake/Sun_Data_Analytics/Processed/Logs/render_reports/monthly_bundle_reports.log 2>&1
 ```
 
-If using the log path above, create it once:
+Create the scheduler log directory under the configured DataLake's sibling
+`Processed/Logs/` tree before installing these entries. For the paths above:
 
 ```bash
-mkdir -p notes/logs
+mkdir -p /mnt/datalake/DataLake/Sun_Data_Analytics/Processed/Logs/render_reports
 ```
 
 ## Monthly Bundle A Render-Only Batch
@@ -682,10 +683,10 @@ bin/linux/render_reports/run_monthly_bundle_A_render_only.sh \
   --datalake-root /mnt/datalake/DataLake/Sun_Data_Analytics/Talent_data
 ```
 
-Cron entry installed for 03:00 on the 1st day of every month:
+Cron example for 03:00 on the 1st day of every month:
 
 ```cron
-0 3 1 * * cd /home/jonathon/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data && bin/linux/render_reports/run_monthly_bundle_A_render_only.sh --input-source datalake --input-root /mnt/datalake/DataLake/Sun_Data_Analytics/Talent_data --datalake-root /mnt/datalake/DataLake/Sun_Data_Analytics/Talent_data >> /home/jonathon/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data/notes/logs/monthly_bundle_A_render_only.log 2>&1
+0 3 1 * * cd /home/jonathon/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data && bin/linux/render_reports/run_monthly_bundle_A_render_only.sh --input-source datalake --input-root /mnt/datalake/DataLake/Sun_Data_Analytics/Talent_data --datalake-root /mnt/datalake/DataLake/Sun_Data_Analytics/Talent_data >> /mnt/datalake/DataLake/Sun_Data_Analytics/Processed/Logs/render_reports/monthly_bundle_A_render_only.log 2>&1
 ```
 
 ## Monthly Bundle B Render-Only Batch
@@ -707,8 +708,8 @@ bin/linux/render_reports/run_monthly_bundle_B_render_only.sh \
   --datalake-root /mnt/datalake/DataLake/Sun_Data_Analytics/Talent_data
 ```
 
-Cron entry installed for 04:00 on the 1st day of every month:
+Cron example for 04:00 on the 1st day of every month:
 
 ```cron
-0 4 1 * * cd /home/jonathon/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data && bin/linux/render_reports/run_monthly_bundle_B_render_only.sh --input-source datalake --input-root /mnt/datalake/DataLake/Sun_Data_Analytics/Talent_data --datalake-root /mnt/datalake/DataLake/Sun_Data_Analytics/Talent_data >> /home/jonathon/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data/notes/logs/monthly_bundle_B_render_only.log 2>&1
+0 4 1 * * cd /home/jonathon/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data && bin/linux/render_reports/run_monthly_bundle_B_render_only.sh --input-source datalake --input-root /mnt/datalake/DataLake/Sun_Data_Analytics/Talent_data --datalake-root /mnt/datalake/DataLake/Sun_Data_Analytics/Talent_data >> /mnt/datalake/DataLake/Sun_Data_Analytics/Processed/Logs/render_reports/monthly_bundle_B_render_only.log 2>&1
 ```

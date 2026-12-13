@@ -30,6 +30,22 @@ execute:
   }
 }
 
+#snapshot_dates {
+  margin-bottom: .4rem;
+}
+
+.snapshot-ranges {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .3rem;
+  margin-bottom: .75rem;
+}
+
+.snapshot-ranges .btn {
+  padding-inline: .1rem;
+  font-size: .78rem;
+}
+
 #snapshot_dates .input-daterange {
   flex-wrap: nowrap;
 }
@@ -201,13 +217,15 @@ dateRangeInput(
   separator = " to "
 )
 
+dash_ui_snapshot_ranges()
+
 actionButton(
   inputId = "apply_filters",
   label = "Apply filters",
   class = "btn-primary"
 )
 
-helpText("This filter selects daily analytics snapshots for every tracked video. Overview cards use the latest snapshot in the range; lifecycle panels use the selected daily history.")
+helpText("Quick ranges end at the latest available snapshot. Overview cards use the last snapshot in the selected range. Lifecycle charts use the full selected period.")
 ```
 
 # Overview
@@ -580,6 +598,7 @@ output$dashboard_data_freshness <- renderUI({
 })
 
 dashboard_snapshot_bounds <- reactiveVal(NULL)
+dashboard_bind_snapshot_ranges(input, session, dashboard_snapshot_bounds)
 dashboard_initial_talent_ready <- reactiveVal(FALSE)
 
 observe({

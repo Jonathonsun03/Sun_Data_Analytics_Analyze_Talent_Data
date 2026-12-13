@@ -109,7 +109,7 @@ Examples:
     bin/linux/render_reports/bundle_A/run_bundle_A_render_only.sh --talent Ava --window-days 90
 
   Batch from file:
-    bin/linux/render_reports/bundle_A/run_bundle_A_render_only.sh --talents-file notes/talent_list.txt --window-days 30
+    bin/linux/render_reports/bundle_A/run_bundle_A_render_only.sh --talents-file /path/to/talent_list.txt --window-days 30
 
   All talents, custom roots:
     bin/linux/render_reports/bundle_A/run_bundle_A_render_only.sh \
