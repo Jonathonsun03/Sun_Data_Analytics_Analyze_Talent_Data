@@ -18,7 +18,7 @@ if ("--offline" %in% commandArgs(trailingOnly = TRUE)) {
 }
 
 exercise_client <- function() {
-  con <- quack_client(Sys.getenv("QPORT"), Sys.getenv("QTOKEN"), Sys.getenv("QEXT"))
+  con <- quack_client(Sys.getenv("QPORT"), Sys.getenv("QWRITER"), Sys.getenv("QEXT"))
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE))
   stopifnot(DBI::dbGetQuery(con, "SELECT count(*) AS n FROM pilot_tx")$n == 0)
   duckdb::duckdb_register(con, "incoming", data.frame(i = 2L))
@@ -32,13 +32,18 @@ exercise_client <- function() {
   stopifnot(nrow(rows) == 24982L)
 }
 
-exercise_client()
+if ("--writer" %in% commandArgs(trailingOnly = TRUE)) {
+  exercise_client()
+  quit(save = "no", status = 0L)
+}
+stopifnot(!nzchar(Sys.getenv("QWRITER")))
 
 verify_reader <- function() {
   con <- dashboard_connect_reader(path)
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE))
+  DBI::dbCommit(con)
   error <- tryCatch(DBI::dbExecute(con, "INSERT INTO pilot_tx VALUES (4)"), error = base::identity)
-  stopifnot(inherits(error, "error"), grepl("read.only", conditionMessage(error), ignore.case = TRUE))
+  stopifnot(inherits(error, "error"), grepl("Authorization failed", conditionMessage(error), ignore.case = TRUE))
 }
 verify_reader()
 catalog <- dashboard_unified_talent_catalog(path)

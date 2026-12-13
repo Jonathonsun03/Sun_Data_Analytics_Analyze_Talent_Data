@@ -10,31 +10,89 @@ from py_scripts.lib.lakehouse_connection import connect_lakehouse
 
 
 def run_client(settings, script, *args):
+    env = {**os.environ, **settings, "TZ": "UTC"}
+    if script == "test_quack_dashboard" and "--writer" not in args:
+        env.pop("QWRITER", None)
     result = subprocess.run(
         ["Rscript", "--vanilla", f"r_scripts/tests/{script}.R", *args],
-        env={**os.environ, **settings, "TZ": "UTC"},
+        env=env,
         text=True, capture_output=True, timeout=120,
     )
-    output = (result.stdout + result.stderr).replace(settings["QTOKEN"], "[redacted]")
+    output = result.stdout + result.stderr
+    for key in ("QREADER", "QWRITER"):
+        output = output.replace(settings[key], "[redacted]")
     if result.returncode:
         raise RuntimeError(output)
     print(output.strip())
 
 
+def expect_denied(client, sql, params=None):
+    import duckdb
+
+    try:
+        client.execute(sql, params)
+    except duckdb.Error as error:
+        if "Authorization failed" not in str(error):
+            raise AssertionError("Expected a server authorization denial") from None
+    else:
+        raise AssertionError("Reader received unexpected permission")
+
+
+def verify_permissions(settings, db):
+    import duckdb
+
+    with patch.dict(os.environ, settings):
+        # A successful query after denial rules out a broken connection.
+        for end in ("COMMIT", "ROLLBACK"):
+            with connect_lakehouse(db) as reader:
+                reader.execute(end)
+                for sql in (
+                    "INSERT INTO main.pilot_tx VALUES (4)",
+                    "UPDATE main.pilot_tx SET i=7",
+                    "DELETE FROM main.pilot_tx",
+                    "CREATE TABLE should_fail(i INTEGER)",
+                    "SET GLOBAL threads=3",
+                    "SELECT * FROM duckdb_secrets()",
+                    "SELECT * FROM read_text('missing-pilot-input')",
+                ):
+                    expect_denied(reader, sql)
+                if reader.execute("SELECT count(*) FROM catalog.videos").fetchone() != (180,):
+                    raise AssertionError("Reader lost catalog access")
+
+        with duckdb.connect(":memory:") as client:
+            client.execute("LOAD '" + settings["QEXT"].replace("'", "''") + "'")
+            uri = "quack:127.0.0.1:" + settings["QPORT"]
+            try:
+                client.execute(f"ATTACH '{uri}' AS remote (TOKEN '{settings['QREADER']}')")
+            except duckdb.Error:
+                raise AssertionError("Reader attachment failed") from None
+            expect_denied(client, "INSERT INTO remote.main.pilot_tx VALUES (4)")
+            statement = f"SELECT * FROM quack_query('{uri}', ?, token=?)"
+            params = ["SELECT count(*) FROM catalog.videos", settings["QREADER"]]
+            if client.execute(statement, params).fetchone() != (180,):
+                raise AssertionError("Stateless reader lost catalog access")
+            expect_denied(client, statement, ["INSERT INTO main.pilot_tx VALUES (4)", settings["QREADER"]])
+
+        with patch.dict(os.environ, QREADER="0" * 48):
+            try:
+                with connect_lakehouse(db):
+                    raise AssertionError("Invalid credential accepted")
+            except RuntimeError as error:
+                if "Could not attach" not in str(error):
+                    raise
+    print("Reader denied after COMMIT, ROLLBACK, reconnect, attached and stateless use. Invalid token rejected.")
+
+
 def verify_service(owner, settings, db):
     settings = dict(settings, SDA_QUACK_PILOT_DB=str(db), PILOT_PYTHON=sys.executable)
     owner.execute("CREATE TABLE main.pilot_tx (i INTEGER PRIMARY KEY)")
-    # This negative control documents why these credentials cannot be deployed.
-    with patch.dict(os.environ, settings), connect_lakehouse(db) as reader:
-        reader.execute("COMMIT")
-        reader.execute("INSERT INTO main.pilot_tx VALUES (4)")
-    if owner.execute("FROM main.pilot_tx").fetchall() != [(4,)]:
-        raise AssertionError("Re-evaluate pilot credential permissions")
-    print("UNSAFE for deployment: pilot reader wrote after COMMIT")
-    owner.execute("DELETE FROM main.pilot_tx")
+    verify_permissions(settings, db)
+    if owner.execute("FROM main.pilot_tx").fetchall():
+        raise AssertionError("Unauthorized write persisted")
     owner.execute("BEGIN")
     try:
         owner.execute("INSERT INTO main.pilot_tx VALUES (1)")
+        run_client(settings, "test_quack_dashboard", str(db), "--writer")
         run_client(settings, "test_quack_dashboard", str(db))
     except BaseException:
         owner.execute("ROLLBACK")

@@ -35,8 +35,10 @@ def connect_lakehouse(database_path: Path | str, *, read_only: bool = True):
 def _connect_pilot(read_only):
     import duckdb
 
+    if not isinstance(read_only, bool):
+        raise ValueError("Expected a boolean pilot access mode")
     port = int(os.environ["QPORT"])
-    token = os.environ["QTOKEN"]
+    token = os.environ["QREADER" if read_only else "QWRITER"]
     if len(token) != 48 or not all(c in "0123456789abcdef" for c in token):
         raise ValueError("Invalid pilot token")
     client = duckdb.connect(":memory:")

@@ -39,8 +39,10 @@ duckdb_connect <- function(
     if (!exists("quack_client", mode = "function")) {
       source("r_scripts/lib/duckdb/quack_client.R", local = environment(duckdb_connect))
     }
+    stopifnot(isTRUE(read_only) || isFALSE(read_only))
+    token <- Sys.getenv(if (read_only) "QREADER" else "QWRITER")
     return(quack_client(
-      Sys.getenv("QPORT"), Sys.getenv("QTOKEN"), Sys.getenv("QEXT"),
+      Sys.getenv("QPORT"), token, Sys.getenv("QEXT"),
       server_sql = TRUE, read_only = read_only
     ))
   }

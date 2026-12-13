@@ -8,8 +8,10 @@ to exercise the alternative path without opening the live lakehouse.
 
 ## Quack 2.0.1 checks
 
-The Python owner passes a loopback port, one temporary token and a signed
-extension location to its R children. The runner sets `SDA_QUACK_PILOT_DB` to the temporary
+The Python owner gives the dashboard only a temporary reader credential
+and starts the attached writer check separately. See the
+[two-role trial](../../../py_scripts/README.md#two-role-authorization-trial-13-december-2026)
+for the server policy and limitations. The runner sets `SDA_QUACK_PILOT_DB` to the temporary
 path. Both the dashboard reader and subtitle writer use `duckdb_connect()`,
 which loads `quack_client.R` only for that pilot.
 A different requested path fails closed. No client configuration belongs
@@ -34,10 +36,11 @@ in the repository environment file.
   Keep warnings visible and check values against direct reads. Do not rely on
   affected-row counts from that path.
 - Quack does not support READ_ONLY on ATTACH in this build. A server-side
-  read-only transaction rejects accidental writes until it ends. The token
-  still grants broader access. Do not expose the pilot to clients. Production
-  requires independent enforcement, recovery testing and coordinated migration
-  of ingestion and other direct callers.
+  read-only transaction protects just that transaction. The dashboard test
+  now commits it before checking that the owner denies INSERT. Require a
+  successful fresh read as well. DBI::dbExistsTable can turn a denied
+  DESCRIBE into FALSE, making a published result look empty. Check exact
+  expected rows on fixtures and review metadata permissions after SQL changes.
 
 Recheck the normal embedded path with
 `Rscript --vanilla r_scripts/tests/test_duckdb_concurrency.R` and
@@ -53,10 +56,10 @@ Power loss remains untested.
 
 Synthetic tests in 8fde0d4 passed with the known R coercion warnings.
 See the [timings and recovery limits](../../../py_scripts/README.md#synthetic-recovery-rehearsal-13-december-2026).
-Keep production embedded. The 2.0.1 pilot uses quack_check_token and
+Keep production embedded. The original 2.0.1 pilot used quack_check_token and
 quack_nop_authorization. The Python reader ended its read-only transaction,
 inserted a sentinel and the owner saw it. This deliberate negative control
-disqualifies the credential. The [Quack security guidance](https://duckdb.org/docs/1.5/quack/security)
+disqualifies the credential. The [Quack security guidance](https://duckdb.org/docs/2.0/quack/security)
 also warns against SQL prefix checks. Keep existing private access and
 exclusive writer windows until a server policy binds separate identities to
 permissions. Require denied writes after COMMIT, ROLLBACK and reconnect,

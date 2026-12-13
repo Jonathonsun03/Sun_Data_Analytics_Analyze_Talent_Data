@@ -303,12 +303,50 @@ the Creator Dashboard and subtitle publisher. See
 A failed check must stop the trial. Do not reuse its client credentials or
 route scheduled jobs through it.
 
+### Two-role authorization trial, 13 December 2026
+
+The isolated command above starts a new loopback owner each time.
+`lib/quack_access.py` registers authentication and authorization callbacks
+before serving. It binds a server-generated session ID to a temporary
+reader or trusted writer. Unknown sessions fail closed. There is no
+disconnect callback, so after 1,024 sessions the oldest entry is evicted
+and that client must reconnect. The owner disables external access and
+locks settings before handing out credentials. Keep these settings out of
+the project environment and production processes.
+
+- `QREADER` permits only reviewed JohnnySuncakes queries, including Quack
+  discovery, R metadata and explicit transaction commands. The R dashboard
+  subprocess has no `QWRITER`. The separate publisher test has both for
+  its writer and observer sessions. A trusted writer has broad SQL access.
+- Long statements are pinned by SHA-256 of the complete SQL with quoted
+  ISO dates replaced by `'DATE'`. Changes to SQL, driver discovery queries,
+  talents or projections can cause denials. Review the full generated SQL
+  against its maintained source on disposable data before changing pins.
+  Never enroll statements from client traffic automatically.
+- `verify_permissions()` checks post-COMMIT and post-ROLLBACK denials,
+  reconnects, attached and stateless queries, invalid tokens, configuration,
+  secrets and file access. Verify the positive catalog result and independent
+  owner state. Require the full publisher, filters and recovery checks too.
+
+On the 13 December synthetic run the authorization checks passed. During
+publication, 7 and 30 day filters returned 1,618 and 5,531 rows in 362 and
+129 ms. The instrumented publication took 1.469 s. Concurrent catalog commit
+took 4 ms. The same-row edit failed as expected. After the interrupted
+commit, recovery took 40 ms and offline capture with read-back took 106 ms.
+
+**Experimental only.** The [DuckDB 2.0 security documentation](https://duckdb.org/docs/2.0/quack/security)
+says connection-local Python functions cannot be used for callbacks.
+The installed 2.0.1 build dispatched them in this trial. Treat this as
+build-specific behavior. Require supported enforcement, process and file
+isolation, and coverage of actual dashboard query variants before deployment.
+No customer-level filtering is supplied by this test. Do not issue writer
+credentials to fix a denied dashboard query.
+
 ### Synthetic recovery rehearsal, 13 December 2026
 
-Commit 8fde0d4 extends f4041bf on bdc394d. The same pilot command now
-runs the post-COMMIT privilege probe, overlapping dashboard filters, a
-catalog update, a conflicting delete and an owner crash. The expected
-UNSAFE message means the pilot token can write. Do not deploy it.
+Commit 8fde0d4 extended f4041bf on bdc394d. That earlier pilot ran the post-COMMIT privilege probe, overlapping dashboard filters, a
+catalog update, a conflicting delete and an owner crash. Its UNSAFE message showed
+that the old shared token could write. The current trial requires denial.
 The [caller inventory and reversal procedure](../r_scripts/lib/duckdb/README.md#deployment-review-13-december-2026)
 apply to both repositories.
 

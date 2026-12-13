@@ -6,6 +6,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
+from py_scripts.lib.quack_access import install_access
 from py_scripts.lib.utils.paths import processed_root
 
 
@@ -37,10 +38,13 @@ def demo_service(extension: Path, port: int, db: Path):
         ]:
             raise ValueError("Expected only the synthetic demo talent")
         owner.execute("LOAD '" + str(extension).replace("'", "''") + "'")
+        credentials = install_access(owner)
         token = secrets.token_hex(24)
         uri = f"quack:127.0.0.1:{port}"
         owner.execute(f"CALL quack_serve('{uri}', token='{token}')").fetchall()
         try:
-            yield owner, dict(QPORT=str(port), QTOKEN=token, QEXT=str(extension)), db
+            owner.execute("SET GLOBAL enable_external_access = false")
+            owner.execute("SET GLOBAL lock_configuration = true")
+            yield owner, dict(QPORT=str(port), QEXT=str(extension), **credentials), db
         finally:
             owner.execute(f"CALL quack_stop('{uri}')").fetchall()
