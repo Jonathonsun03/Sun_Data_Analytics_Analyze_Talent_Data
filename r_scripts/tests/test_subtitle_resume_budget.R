@@ -1,4 +1,5 @@
 # Isolated checkpoint and deadline tests; no production API or lakehouse access.
+source("r_scripts/lib/duckdb/db_connect.R")
 source("r_scripts/lib/subtitle_backfill/subtitle_backfill_runtime.R")
 source("r_scripts/lib/subtitle_backfill/subtitle_backfill_database.R")
 source("r_scripts/lib/subtitle_backfill/subtitle_backfill_checkpoints.R")

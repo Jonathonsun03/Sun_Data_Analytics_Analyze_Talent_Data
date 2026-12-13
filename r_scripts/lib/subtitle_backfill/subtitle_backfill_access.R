@@ -2,6 +2,7 @@
 source(here::here("r_scripts", "lib", "subtitle_backfill", "subtitle_backfill_controls.R"), local = TRUE)
 
 subtitle_backfill_access_wait <- function(marker_path, stop_path, honor_stop, deadline) {
+  waiting <- FALSE
   repeat {
     if (honor_stop && subtitle_backfill_stop_requested(stop_path)) {
       stop(subtitle_backfill_stop_condition())
@@ -10,6 +11,8 @@ subtitle_backfill_access_wait <- function(marker_path, stop_path, honor_stop, de
     if (proc.time()[["elapsed"]] >= deadline) {
       stop("Collection is active; terminal bookkeeping could not acquire a database window.", call. = FALSE)
     }
+    if (!waiting) message("DuckDB access deferred by collection marker")
+    waiting <- TRUE
     Sys.sleep(1)
   }
 }
@@ -29,20 +32,27 @@ subtitle_backfill_with_connection <- function(
   deadline <- if (honor_stop) Inf else proc.time()[["elapsed"]] + 60
   for (attempt in seq_len(connection_attempts)) {
     subtitle_backfill_access_wait(marker_path, stop_path, honor_stop, deadline)
-    con <- NULL
-    result <- tryCatch({
-      con <- duckdb_connect(db_path = db_path, read_only = read_only)
-      list(ok = TRUE, value = operation(con))
-    }, error = function(error) list(ok = FALSE, error = error), finally = {
-      if (!is.null(con)) DBI::dbDisconnect(con, shutdown = TRUE)
-    })
-    if (result$ok) return(result$value)
-    if (!grepl("Could not set lock|Conflicting lock|database is locked",
-               conditionMessage(result$error), ignore.case = TRUE) ||
-        attempt == connection_attempts || proc.time()[["elapsed"]] >= deadline) {
-      stop(result$error)
+    started <- proc.time()[["elapsed"]]
+    con <- tryCatch(
+      duckdb_connect(db_path = db_path, read_only = read_only),
+      error = base::identity
+    )
+    if (!inherits(con, "error")) {
+      mode <- if (read_only) "read" else "write"
+      on.exit({
+        DBI::dbDisconnect(con, shutdown = TRUE)
+        elapsed <- proc.time()[["elapsed"]] - started
+        message(sprintf("DuckDB closed pid=%d mode=%s elapsed=%.3fs", Sys.getpid(), mode, elapsed))
+      }, add = TRUE)
+      message(sprintf("DuckDB opened pid=%d mode=%s", Sys.getpid(), mode))
+      return(operation(con))
     }
-    message("DuckDB busy; retrying access (", attempt, "/", connection_attempts, ").")
+    if (!duckdb_lock_conflict(con) ||
+        attempt == connection_attempts || proc.time()[["elapsed"]] >= deadline) {
+      stop(con)
+    }
+    message("DuckDB busy; retrying access (", attempt, "/", connection_attempts,
+            ") ", duckdb_lock_owner(con))
     if (honor_stop && subtitle_backfill_stop_requested(stop_path)) {
       stop(subtitle_backfill_stop_condition())
     }

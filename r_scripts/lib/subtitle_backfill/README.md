@@ -152,3 +152,23 @@ See the [runner README](../../run/Subtitle_clean/README.md) for selection, isola
 ## Scheduled GPU handoff
 
 See the [runner README](../../run/Subtitle_clean/README.md#scheduled-two-gpu-handoff) for the service setup and rationale. `subtitle_backfill_gpu_split.R` owns the one-track punctuation worker and SSH tunnel. `subtitle_backfill_progress.R` writes token-scoped stage snapshots for the dashboard.
+
+## Diagnosing database contention
+
+After the next normal start, inspect the existing service journal with
+`journalctl --user -u sun-data-subtitle-backfill.service -o short-iso-precise --since today`.
+Compare timestamps and process IDs with the dashboard server's lock messages.
+Each successful open records read or write mode. The close message measures
+from the start of the successful connection attempt through disconnect,
+including setup and cleanup. This is an upper bound on that connection's
+lock time. A collection marker wait occurs before the connection attempt.
+
+If a request fails, capture the error and run
+`lslocks --notruncate --output PID,COMMAND,MODE,PATH | grep talent_lakehouse.duckdb`
+on the analytics host while it is blocked. Compare the holder with the
+backfill PID and mode. A reader can block another writer. A running GPU
+stage or a held job lock alone does not establish a database lock.
+
+Only failed connection attempts retry. Once a callback starts, its failures
+propagate after disconnect so a partially completed operation is never
+automatically replayed by the connection helper.
