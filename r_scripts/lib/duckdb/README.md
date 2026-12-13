@@ -46,5 +46,68 @@ Recheck the normal embedded path with
 The replacement test also transfers 1,551 generated rows in 16 batches,
 checks Unicode text and lineage lists, then disconnects without committing.
 A fresh reader checks the original sentences and the owner retries a delete
-inside a rolled-back transaction. This covers client disconnect, not power
-loss or a server crash.
+inside a rolled-back transaction. The separate Python crash check covers owner loss during COMMIT.
+Power loss remains untested.
+
+## Deployment review, 13 December 2026
+
+Synthetic tests in 8fde0d4 passed with the known R coercion warnings.
+See the [timings and recovery limits](../../../py_scripts/README.md#synthetic-recovery-rehearsal-13-december-2026).
+Keep production embedded. The 2.0.1 pilot uses quack_check_token and
+quack_nop_authorization. The Python reader ended its read-only transaction,
+inserted a sentinel and the owner saw it. This deliberate negative control
+disqualifies the credential. The [Quack security guidance](https://duckdb.org/docs/1.5/quack/security)
+also warns against SQL prefix checks. Keep existing private access and
+exclusive writer windows until a server policy binds separate identities to
+permissions. Require denied writes after COMMIT, ROLLBACK and reconnect,
+including through attached and server SQL, and deny filesystem, configuration
+and credential access. Isolate the owner account and file from clients.
+Loopback alone does not enforce roles. No live service setting exists here.
+
+### Callers sharing the configured file
+
+Checked against f4041bf and GitHub main bdc394d. The backup job adds a direct
+reader. Data Admin backup status reads JSON. Both repositories resolve the
+same Talent_data/Data_lakehouse/talent_lakehouse.duckdb on this machine.
+
+- Switch together through one private owner only after approval. Dashboard
+  creator, individual video, portfolio, company and admin loaders use
+  dashboard_connect_reader. Reopen for each refresh. Subtitle backfill uses
+  subtitle_backfill_with_connection and duckdb_connect for inventory, status
+  and publication. Keep model work and external requests outside transactions.
+  Keep collection coordination and existing hours. Include scheduled title
+  classification and state, qualitative and viewer activity publishers, R
+  imports and audits, Python control catalog, training source and D1 sync.
+- Talent Repo refactor at 6fa7885 has a separate lakehouse/connection.py.
+  Catalog, analytics, chat, subtitles, reconciliation, mart and backfills
+  must use the same owner or stay offline. Keep schema initialization and
+  migrations offline. The synthetic catalog UPDATE tests contention only.
+  The ingestion adapter and its registered frames still need service testing.
+- Reserve an exclusive offline window for direct ENA precoding (despite
+  its classifications helper name), variance_numbers, both test_unified_db
+  notebooks, tag normalization review, CP13 baseline, ad hoc clients,
+  maintenance, migrations and backup capture. Stop the owner first.
+  Separate legacy databases, stream_summaries.duckdb, in-memory subtitle
+  processing and the demo are outside this lock unless paths are overridden.
+
+### Proposed switch and reversal
+
+1. Require operator approval, a successful scheduled full backup, fresh
+   verified restore and both-version checks on a private copy. Resolve
+   independent password recovery. Rehearse every online adapter with pinned
+   clients and enforced roles. Refuse missing credentials or service failures.
+2. Hold new requests and jobs, drain writers and dashboard sessions and
+   confirm no file holders or pending WAL recovery. Preserve configuration.
+   Start one loopback owner. Switch all online clients together, leaving
+   offline callers disabled. Smoke-test permissions and reads before writes.
+3. During actual morning publication measure opens and filter times. Check
+   previous complete values during replacement, exact new text, keys,
+   checkpoint and run after commit, and no lock or permission errors.
+   Downtime covers drain through smoke tests and each offline capture.
+   Duration is unmeasured. No live overlap has been verified.
+4. On failure freeze writes, drain clients, stop the owner and preserve file
+   and WAL together. Recover with the writing version on a private copy.
+   Compare text, lineage, checkpoint and run before retrying an absent change.
+   Never replay an uncertain commit blindly. Verify old-version compatibility
+   before restoring embedded settings together. If incompatible stay offline,
+   restore separately and reconcile later writes. Never overwrite the sole copy.

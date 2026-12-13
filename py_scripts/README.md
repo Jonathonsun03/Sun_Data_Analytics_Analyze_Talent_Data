@@ -303,6 +303,43 @@ the Creator Dashboard and subtitle publisher. See
 A failed check must stop the trial. Do not reuse its client credentials or
 route scheduled jobs through it.
 
+### Synthetic recovery rehearsal, 13 December 2026
+
+Commit 8fde0d4 extends f4041bf on bdc394d. The same pilot command now
+runs the post-COMMIT privilege probe, overlapping dashboard filters, a
+catalog update, a conflicting delete and an owner crash. The expected
+UNSAFE message means the pilot token can write. Do not deploy it.
+The [caller inventory and reversal procedure](../r_scripts/lib/duckdb/README.md#deployment-review-13-december-2026)
+apply to both repositories.
+
+After the first owner exits, lib/quack_recovery.py starts one disposable
+owner and races its termination against COMMIT. A fresh embedded connection
+is allowed only after that process exits and pilot settings are cleared.
+Compare both sentences, lineage and transaction marker. Retry only an exact
+old state and skip an exact new state. Reject everything else. Three empty
+fixture tables supply missing primary evidence sources. The runner invokes
+talent_backup.capture offline and reopens its copy. It does not contact the
+configured Restic repository.
+
+In the measured synthetic run the Python open and queries took 263 and 6 ms.
+Seven and thirty day lifecycle filters returned 1,618 and 5,531 rows in
+375 and 123 ms. The instrumented publication took 1.468 s including probes.
+The catalog commit took 4 ms. The competing edit raised TransactionException.
+COMMIT raised IOException. Recovery found the old state, retried once and
+skipped replay. Recovery took 41 ms and capture with read-back took 110 ms.
+A separate private Restic init, backup and verified restore took 3.40 s.
+Embedded 1.5.4 matched the restored 2.0.1 evidence, sentences and marker.
+The final runner also confirmed both R and Python refused service loss.
+This covers neither live storage compatibility nor live availability.
+
+For a future owner deployment reserve the 00:30 UTC backup window.
+Drain clients and stop the owner cleanly before the timer fires. Keep
+the owner stopped through capture and check the service result before
+resuming. The current job has no owner coordination. Never substitute a
+remote reader for the local lock protecting dd. As of this review the
+verified full point bad18c9d was manual and the first timer trigger was
+still pending. Repeat the documented full recovery check before cutover.
+
 ## Daily talent backup
 
 The analytics user timer `sun-data-backup.timer` starts a one-shot job at
