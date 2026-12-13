@@ -5,6 +5,7 @@ suppressPackageStartupMessages({
   library(tibble)
 })
 
+source("r_scripts/lib/duckdb/db_connect.R")
 source(file.path("r_scripts", "lib", "dashboard", "auth", "access.R"))
 source(file.path("r_scripts", "lib", "dashboard", "data", "individual_video.R"))
 source(file.path("r_scripts", "lib", "plots", "report", "bundle_e", "bundle_e_panel_prep.R"))

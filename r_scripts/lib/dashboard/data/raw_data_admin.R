@@ -53,7 +53,7 @@ raw_data_admin_relation_key <- function(table_schema, table_name) {
 }
 
 raw_data_admin_connect <- function(database_path) {
-  duckdb_connect(db_path = database_path, read_only = TRUE)
+  dashboard_connect_reader(database_path)
 }
 
 raw_data_admin_disconnect <- function(con) {

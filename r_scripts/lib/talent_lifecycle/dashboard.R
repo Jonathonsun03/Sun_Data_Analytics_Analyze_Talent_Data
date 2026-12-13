@@ -2,7 +2,7 @@
 source(here::here("r_scripts", "lib", "talent_lifecycle", "policy.R"))
 
 talent_control_catalog <- function(database_path) {
-  con <- duckdb_connect(db_path = database_path, read_only = TRUE)
+  con <- dashboard_connect_reader(database_path)
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
   DBI::dbGetQuery(con, paste(
     "SELECT talent.talent_code, talent.talent_name, channel.channel_id, channel.channel_name",

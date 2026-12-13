@@ -4,6 +4,7 @@ suppressPackageStartupMessages({
   library(duckdb)
 })
 
+source("r_scripts/lib/duckdb/db_connect.R")
 source(file.path("r_scripts", "lib", "dashboard", "data", "sources.R"))
 
 assert_equal <- function(x, y, message) {

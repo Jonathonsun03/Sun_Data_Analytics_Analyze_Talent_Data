@@ -103,11 +103,7 @@ dashboard_unified_talent_catalog <- function(database_path = NULL) {
   }
 
   database_path <- dashboard_resolve_database_path(database_path)
-  con <- DBI::dbConnect(
-    duckdb::duckdb(),
-    dbdir = database_path,
-    read_only = TRUE
-  )
+  con <- dashboard_connect_reader(database_path)
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
 
   catalog <- DBI::dbGetQuery(
@@ -180,11 +176,7 @@ dashboard_load_unified_database <- function(
     )
   }
 
-  con <- DBI::dbConnect(
-    duckdb::duckdb(),
-    dbdir = database_path,
-    read_only = TRUE
-  )
+  con <- dashboard_connect_reader(database_path)
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
 
   talent_row <- dashboard_select_unified_talent(con, talent)

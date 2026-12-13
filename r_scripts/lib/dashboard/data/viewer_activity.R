@@ -2,7 +2,7 @@
 
 dashboard_community_talent_catalog <- function(database_path = NULL) {
   database_path <- dashboard_resolve_database_path(database_path)
-  con <- duckdb_connect(db_path = database_path, read_only = TRUE)
+  con <- dashboard_connect_reader(database_path)
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
 
   DBI::dbGetQuery(
@@ -41,7 +41,7 @@ dashboard_load_community_data <- function(
   overlap_max_videos = 16L
 ) {
   database_path <- dashboard_resolve_database_path(database_path)
-  con <- duckdb_connect(db_path = database_path, read_only = TRUE)
+  con <- dashboard_connect_reader(database_path)
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
 
   activity <- load_viewer_video_activity(

@@ -26,7 +26,7 @@ dashboard_creator_overview <- function(database_path, talent, start_date, end_da
 }
 
 dashboard_creator_files <- function(selection, scope) {
-  con <- DBI::dbConnect(duckdb::duckdb(), dbdir = selection$database_path, read_only = TRUE)
+  con <- dashboard_connect_reader(selection$database_path)
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
   active <- dashboard_select_unified_talent(con, selection$talent)
   if (!identical(active$talent_code[[1]], selection$talent)) {

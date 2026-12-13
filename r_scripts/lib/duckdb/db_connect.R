@@ -69,3 +69,29 @@ duckdb_connect <- function(
 
   con_retry
 }
+
+duckdb_lock_conflict <- function(error) {
+  grepl("Could not set lock|Conflicting lock|database is locked",
+        conditionMessage(error), ignore.case = TRUE)
+}
+
+duckdb_lock_owner <- function(error) {
+  details <- conditionMessage(error)
+  pid <- regmatches(details, regexpr("PID [0-9]+", details))
+  if (length(pid)) paste("holder", pid) else "holder unknown"
+}
+
+# Retry only opening a reader. Never replay queries or publication callbacks.
+dashboard_connect_reader <- function(database_path) {
+  for (delay in c(0.1, 0.2, 0.4, 0)) {
+    con <- tryCatch(
+      duckdb_connect(db_path = database_path, read_only = TRUE),
+      error = base::identity
+    )
+    if (!inherits(con, "error")) return(con)
+    if (!duckdb_lock_conflict(con)) stop(con)
+    message("Dashboard DuckDB lock conflict pid=", Sys.getpid(), " ", duckdb_lock_owner(con))
+    if (delay == 0) stop(con)
+    Sys.sleep(delay)
+  }
+}

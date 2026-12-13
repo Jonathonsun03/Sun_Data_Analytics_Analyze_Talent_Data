@@ -20,11 +20,7 @@ dash_data_portfolio_history <- function(
     stop("Select a valid snapshot date range.", call. = FALSE)
   }
 
-  con <- DBI::dbConnect(
-    duckdb::duckdb(),
-    dbdir = dashboard_resolve_database_path(database_path),
-    read_only = TRUE
-  )
+  con <- dashboard_connect_reader(dashboard_resolve_database_path(database_path))
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
 
   placeholders <- paste(rep("?", length(talent_codes)), collapse = ", ")

@@ -10,11 +10,7 @@ dashboard_individual_video_catalog <- function(database_path, talent_code) {
   }
 
   database_path <- dashboard_resolve_database_path(database_path)
-  con <- DBI::dbConnect(
-    duckdb::duckdb(),
-    dbdir = database_path,
-    read_only = TRUE
-  )
+  con <- dashboard_connect_reader(database_path)
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
 
   catalog <- DBI::dbGetQuery(
@@ -125,11 +121,7 @@ dashboard_load_individual_video_transcript <- function(
   }
 
   database_path <- dashboard_resolve_database_path(database_path)
-  con <- DBI::dbConnect(
-    duckdb::duckdb(),
-    dbdir = database_path,
-    read_only = TRUE
-  )
+  con <- dashboard_connect_reader(database_path)
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
 
   subtitles <- data.frame()
@@ -294,11 +286,7 @@ dashboard_load_individual_video_history <- function(
   }
 
   database_path <- dashboard_resolve_database_path(database_path)
-  con <- DBI::dbConnect(
-    duckdb::duckdb(),
-    dbdir = database_path,
-    read_only = TRUE
-  )
+  con <- dashboard_connect_reader(database_path)
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
 
   history <- DBI::dbGetQuery(

@@ -326,7 +326,7 @@ classification_admin_load_snapshot <- function(
   run_root <- classification_admin_resolve_run_root(run_root)
   scanned <- classification_admin_scan_runs(run_root)
 
-  con <- duckdb_connect(db_path = database_path, read_only = TRUE)
+  con <- dashboard_connect_reader(database_path)
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
 
   pipeline_runs <- DBI::dbGetQuery(

@@ -126,11 +126,7 @@ dashboard_load_company_analytics <- function(
   }
 
   database_path <- dashboard_resolve_database_path(database_path)
-  con <- DBI::dbConnect(
-    duckdb::duckdb(),
-    dbdir = database_path,
-    read_only = TRUE
-  )
+  con <- dashboard_connect_reader(database_path)
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
 
   placeholders <- paste(rep("?", length(talent_codes)), collapse = ", ")

@@ -202,3 +202,24 @@ uses the session's assignments across companies. Source `load.R` as usual.
   contribution and paired statistics.
 - `adapters/portfolio.R` builds trends, rankings and animated scatter traces.
 - `ui/portfolio_pages.R` binds the five pages to shared session reactives.
+
+## DuckDB access during subtitle backfill
+
+The dashboard data loaders use `dashboard_connect_reader()` in
+`r_scripts/lib/duckdb/db_connect.R` and disconnect on exit. Independent readers
+can share the file. A direct writer excludes other processes until it closes.
+Only opening a reader retries lock conflicts, after 100, 200 and 400 ms.
+The final error propagates. No SQL runs twice. The waits block the Shiny
+process briefly, so keep them bounded.
+
+For a failed or slow refresh, compare the dashboard server's lock messages
+(requesting PID and holder PID when available) with the [backfill journal](../subtitle_backfill/README.md#diagnosing-database-contention).
+Run `Rscript --vanilla r_scripts/tests/test_duckdb_concurrency.R` from the
+repository root for an independent-process test on a temporary file.
+
+Keep production on direct connections. In an isolated DuckDB 1.5.4 pilot
+(R package 1.5.4.3), Quack's stateless query returned the analytics rows
+during a write, but attached reads lost the catalog schema and an R data
+frame insert into an attached main table survived DBI rollback. Require
+schema-qualified reads and independently verified rollback before considering
+a service transition.

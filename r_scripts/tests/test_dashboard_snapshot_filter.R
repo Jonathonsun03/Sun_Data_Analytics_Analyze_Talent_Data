@@ -2,6 +2,7 @@ suppressPackageStartupMessages({
   library(dplyr)
 })
 
+source("r_scripts/lib/duckdb/db_connect.R")
 source(file.path("r_scripts", "lib", "dashboard", "data", "sources.R"))
 source(file.path("r_scripts", "lib", "dashboard", "data", "mart.R"))
 source(file.path("r_scripts", "lib", "dashboard", "data", "snapshot_queries.R"))
