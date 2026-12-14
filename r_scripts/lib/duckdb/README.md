@@ -85,13 +85,36 @@ same Talent_data/Data_lakehouse/talent_lakehouse.duckdb on this machine.
   Catalog, analytics, chat, subtitles, reconciliation, mart and backfills
   must use the same owner or stay offline. Keep schema initialization and
   migrations offline. The synthetic catalog UPDATE tests contention only.
-  The ingestion adapter and its registered frames still need service testing.
+  The current ingestion adapter cannot transfer registered frames unchanged.
+  See the [isolated compatibility checks](../../../py_scripts/README.md#ingestion-compatibility-14-december-2026).
 - Reserve an exclusive offline window for direct ENA precoding (despite
   its classifications helper name), variance_numbers, both test_unified_db
   notebooks, tag normalization review, CP13 baseline, ad hoc clients,
   maintenance, migrations and backup capture. Stop the owner first.
   Separate legacy databases, stream_summaries.duckdb, in-memory subtitle
   processing and the demo are outside this lock unless paths are overridden.
+
+### Proposed connection contract (inactive)
+
+The [reader policy review](../../../py_scripts/README.md#reader-policy-decision-13-december-2026)
+blocks application migration. Keep embedded access today. For review,
+use the same explicit mode (`SDA_LAKEHOUSE_MODE=embedded|service`),
+loopback endpoint (`SDA_LAKEHOUSE_ENDPOINT`) and protected credential
+file reference (`SDA_LAKEHOUSE_CREDENTIAL_FILE`) in both repositories.
+These names are proposals and have no effect yet. Keep one helper per
+language in each repository that uses it. Preserve existing read_only
+arguments. Give each process only its required role and keep dashboard
+customer checks in place. Reject unknown modes, wrong targets, missing
+credentials, role mismatches and connection failures before any file open.
+Restrict file and WAL access to the owner and offline operator.
+
+Pin compatible owner, signed extension, Python and R clients together.
+Require passing Talent Repo schema checks and transactional frame replacement.
+Move its automatic migrations into the exclusive window before switching.
+Use the same window for the daily backup. Drain and stop the owner before
+capture, confirm the protected copy is complete before resuming and
+verify the final Restic result separately. Until a capture completion
+signal is rehearsed, budget the full job for downtime.
 
 ### Proposed switch and reversal
 

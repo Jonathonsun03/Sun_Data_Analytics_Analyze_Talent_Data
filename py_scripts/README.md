@@ -275,6 +275,21 @@ The ingestion repository still owns its separate schema initialization.
 Run `.venv/bin/python -m unittest py_scripts.tests.test_lakehouse_connection`
 to exercise independent readers against a temporary writer.
 
+### PostgreSQL identity reads (opt-in)
+
+Use `lib.lakehouse_connection.connect_postgres()` as a context manager
+with Psycopg 3 and system libpq. Both repositories use the local socket
+`/var/run/postgresql`, port 5432, database `talent_lakehouse`, and verify
+the server peer is `postgres`. The default requests `sda_reader` with
+read-only transactions. Only the dedicated OS writer can connect with
+`read_only=False`. No fallback to a file occurs.
+
+`talent_control_catalog.read_catalog(backend="postgresql")` reads the
+three identity tables in one repeatable-read snapshot and rejects an
+empty catalog. Never pass a file path with this option. The live bridge
+still calls `read_catalog(database_path)` against DuckDB. Keep it there
+until the existing identities are transferred and compared.
+
 ## Isolated service pilot
 
 Run from the repository root. Use an isolated Python environment with DuckDB
@@ -341,6 +356,49 @@ build-specific behavior. Require supported enforcement, process and file
 isolation, and coverage of actual dashboard query variants before deployment.
 No customer-level filtering is supplied by this test. Do not issue writer
 credentials to fix a denied dashboard query.
+
+### Reader policy decision, 13 December 2026
+
+Keep the pilot restricted. On the isolated 2.0.1 build, the signed extension
+exposed global hook settings and no native reader role. The documented SQL
+macros cannot save a session's role at login. Authorization receives the
+session ID and SQL, without the login token. Two listening ports alone
+do not supply separate authorization policies.
+
+The pilot now checks a second process cannot open the owned file, rejects
+server listing and sequence advancement, and checks the sequence's first
+value as owner. A new harmless AVG is deliberately denied too. As a separate
+control, the owner parsed a nextval call as SELECT and advanced a sequence
+twice. Reopening the disposable file showed last_value 2. Checking the
+statement type alone would miss persistent changes. Keep the
+[DuckDB isolation guidance](https://duckdb.org/docs/2.0/operations_manual/securing_duckdb/overview)
+in scope even with external access disabled and settings locked.
+
+Prefer a documented upstream role mechanism when available. A custom
+extension would require review before development, including session
+cleanup, checks on bound functions and views, packaging and regression
+tests on upgrades. A login hook alone would leave the SQL problem open.
+See the [deployment review](../r_scripts/lib/duckdb/README.md#deployment-review-13-december-2026).
+
+### Ingestion compatibility, 14 December 2026
+
+Analysis f1d46fc with local checks and Talent Repo 6fa7885, isolated 2.0.1.
+To repeat, start `demo_service` inside `demo_files`. Create an empty
+`main.frame_probe(id INTEGER, label VARCHAR)` on the disposable owner.
+In a separate Talent Repo process attach the writer to an in-memory
+client. Use a fresh session per trial and check the owner after close.
+Do not open the production helper's default path or initialize schemas.
+
+| Trial | Result |
+|---|---|
+| `connection.table_exists` for catalog.videos | `CONNECT remote` rejected bound parameters. `USE remote` returned true. |
+| `tables.replace_keys` in a transaction, key id, two rows with Unicode, apostrophe and NULL | `CONNECT` rejected pandas registration. `USE` reached DELETE USING and failed with PlanDelete unimplemented. Cleanup raised a secondary aborted-transaction error. Both left zero rows. |
+
+Changing the connection string alone cannot support ingestion. After
+authorization review, test typed server-side staging in one writer session.
+Require exact read-back, replacement, rollback, retry and schema version
+checks before testing the mart and full reconciliation. The maintained
+concurrency runner's catalog UPDATE only demonstrates contention.
 
 ### Synthetic recovery rehearsal, 13 December 2026
 

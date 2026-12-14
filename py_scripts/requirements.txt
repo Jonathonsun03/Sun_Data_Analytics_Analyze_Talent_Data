@@ -4,6 +4,7 @@ jupyter
 
 # Unified DuckDB notebook
 duckdb
+psycopg>=3.2,<4
 pandas
 
 # Title-tag normalization model review

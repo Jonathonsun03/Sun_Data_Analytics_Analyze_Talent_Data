@@ -2,13 +2,22 @@
 
 import re
 
-from py_scripts.lib.lakehouse_connection import connect_lakehouse
+from py_scripts.lib.lakehouse_connection import connect_lakehouse, connect_postgres
 from py_scripts.lib.talent_lifecycle.policy import CODE_PATTERN
 
 
-def read_catalog(database_path):
-    """Return codes, channel IDs and exact aliases from the existing DuckDB catalog."""
-    with connect_lakehouse(database_path) as connection:
+def read_catalog(database_path=None, *, backend="duckdb"):
+    """Read canonical identities from exactly one explicitly selected source."""
+    if backend == "postgresql" and database_path is None:
+        source = connect_postgres()
+    elif backend == "duckdb" and database_path is not None:
+        source = connect_lakehouse(database_path)
+    else:
+        raise ValueError("Supply a DuckDB path or select PostgreSQL without a path")
+
+    with source as connection:
+        if backend == "postgresql":
+            connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
         talents = connection.execute(
             "SELECT talent_code, talent_name FROM catalog.talents ORDER BY talent_code"
         ).fetchall()

@@ -9,6 +9,23 @@ from pathlib import Path
 _LOG = logging.getLogger(__name__)
 
 
+def connect_postgres(*, read_only: bool = True):
+    """Connect to the local peer-authenticated service. Never open a file on failure."""
+    if not isinstance(read_only, bool):
+        raise ValueError("Expected a boolean access mode")
+    import psycopg
+
+    return psycopg.connect(
+        host="/var/run/postgresql",
+        port=5432,
+        dbname="talent_lakehouse",
+        user="sda_reader" if read_only else "sda_writer",
+        requirepeer="postgres",
+        connect_timeout=5,
+        options="-c default_transaction_read_only=on" if read_only else "",
+    )
+
+
 def connect_lakehouse(database_path: Path | str, *, read_only: bool = True):
     """Retry brief file contention only while opening a read-only connection."""
     import duckdb

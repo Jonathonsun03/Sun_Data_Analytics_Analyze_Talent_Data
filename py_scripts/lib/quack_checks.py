@@ -38,6 +38,25 @@ def expect_denied(client, sql, params=None):
         raise AssertionError("Reader received unexpected permission")
 
 
+def verify_exclusive_owner(db):
+    # A second connection in this process could reuse the same DuckDB instance.
+    subprocess.run(
+        [sys.executable, "-c", """
+import duckdb
+import sys
+try:
+    duckdb.connect(sys.argv[1]).close()
+except duckdb.IOException as error:
+    if "conflicting lock" not in str(error).lower():
+        raise
+else:
+    raise AssertionError("Second process opened the service-owned file")
+""", str(db)],
+        check=True, timeout=15,
+    )
+    print("Independent direct opener rejected by the file lock.")
+
+
 def verify_permissions(settings, db):
     import duckdb
 
@@ -53,6 +72,9 @@ def verify_permissions(settings, db):
                     "CREATE TABLE should_fail(i INTEGER)",
                     "SET GLOBAL threads=3",
                     "SELECT * FROM duckdb_secrets()",
+                    "SELECT * FROM quack_server_list()",
+                    "SELECT nextval('main.pilot_sequence')",
+                    "SELECT avg(i) FROM main.pilot_tx",
                     "SELECT * FROM read_text('missing-pilot-input')",
                 ):
                     expect_denied(reader, sql)
@@ -86,7 +108,11 @@ def verify_permissions(settings, db):
 def verify_service(owner, settings, db):
     settings = dict(settings, SDA_QUACK_PILOT_DB=str(db), PILOT_PYTHON=sys.executable)
     owner.execute("CREATE TABLE main.pilot_tx (i INTEGER PRIMARY KEY)")
+    verify_exclusive_owner(db)
+    owner.execute("CREATE SEQUENCE main.pilot_sequence")
     verify_permissions(settings, db)
+    if owner.execute("SELECT nextval('main.pilot_sequence')").fetchone() != (1,):
+        raise AssertionError("Reader advanced persistent sequence state")
     if owner.execute("FROM main.pilot_tx").fetchall():
         raise AssertionError("Unauthorized write persisted")
     owner.execute("BEGIN")
