@@ -97,8 +97,32 @@ duckdb_lock_owner <- function(error) {
   if (length(pid)) paste("holder", pid) else "holder unknown"
 }
 
+# Batch classification jobs yield to the final refresh and short subtitle writes.
+# Only admission is retried. Never replay a transaction or an API request.
+duckdb_batch_connect <- function(db_path, read_only = FALSE) {
+  marker <- Sys.getenv(
+    "COLLECTION_ACTIVE_MARKER",
+    file.path(dirname(dirname(db_path)), "Logs", "collection-active")
+  )
+  for (attempt in seq_len(61L)) {
+    if (file.exists(marker)) {
+      if (attempt == 61L) stop("Still waiting for collection marker: ", marker)
+    } else {
+      con <- tryCatch(
+        duckdb_connect(db_path = db_path, read_only = read_only),
+        error = base::identity
+      )
+      if (!inherits(con, "error")) return(con)
+      if (!duckdb_lock_conflict(con) || attempt == 61L) stop(con)
+    }
+    if (attempt == 1L) message("Waiting for the shared DuckDB access window")
+    Sys.sleep(5)
+  }
+}
+
 # Retry only opening a reader. Never replay queries or publication callbacks.
 dashboard_connect_reader <- function(database_path) {
+  if (inherits(database_path, "dashboard_postgres")) return(dash_data_postgres_reader())
   for (delay in c(0.1, 0.2, 0.4, 0)) {
     con <- tryCatch(
       duckdb_connect(db_path = database_path, read_only = TRUE),
@@ -110,4 +134,15 @@ dashboard_connect_reader <- function(database_path) {
     if (delay == 0) stop(con)
     Sys.sleep(delay)
   }
+}
+
+# These fixed query templates use question marks only for bound values.
+lakehouse_bound_query <- function(con, query, params) {
+  if (!length(params)) return(DBI::dbGetQuery(con, query))
+  if (inherits(con, "PqConnection")) {
+    marks <- gregexpr("?", query, fixed = TRUE)
+    stopifnot(length(regmatches(query, marks)[[1]]) == length(params))
+    regmatches(query, marks) <- list(paste0("$", seq_along(params)))
+  }
+  DBI::dbGetQuery(con, query, params = params)
 }

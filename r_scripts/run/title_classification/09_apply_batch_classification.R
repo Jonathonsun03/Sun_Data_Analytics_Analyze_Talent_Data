@@ -49,8 +49,9 @@ candidate_rows <- read.csv(
 )
 
 db_path <- if (nzchar(db_path_arg)) db_path_arg else talent_lakehouse_db_path()
+lines <- readLines(output_path, warn = FALSE, encoding = "UTF-8")
 con <- title_classification_connect(db_path = db_path)
-on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+on.exit(if (DBI::dbIsValid(con)) DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
 ensure_title_classification_schema(con)
 current_version <- load_active_title_version(con, manifest$title_version_id)
 if (!identical(current_version$checksum_sha256[[1]], manifest$version_checksum_sha256)) {
@@ -64,7 +65,6 @@ if (!is.list(custom_id_map) || length(custom_id_map) == 0L) {
 
 validated <- list()
 failed <- list()
-lines <- readLines(output_path, warn = FALSE, encoding = "UTF-8")
 for (line in lines[nzchar(lines)]) {
   wrapper <- jsonlite::fromJSON(line, simplifyVector = FALSE)
   custom_id <- wrapper$custom_id
@@ -242,6 +242,7 @@ tryCatch(
 )
 run_status <- if (length(failed) > 0L) "completed_with_errors" else "completed"
 complete_title_classification_run(con, pipeline_run_id, status = run_status)
+DBI::dbDisconnect(con, shutdown = TRUE)
 
 validated_total <- sum(vapply(validated, function(x) nrow(x$rows), integer(1)))
 summary_path <- file.path(run_dir, "apply_summary.json")

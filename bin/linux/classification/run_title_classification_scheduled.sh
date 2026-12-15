@@ -121,8 +121,13 @@ state_field() {
   Rscript "${STATE_TOOL}" get --db-path "${STATE_DB_PATH}" --field "$1"
 }
 
-state_exists() {
-  Rscript "${STATE_TOOL}" exists --db-path "${STATE_DB_PATH}" >/dev/null
+probe_state() {
+  local result
+  result="$(Rscript "${STATE_TOOL}" probe --db-path "${STATE_DB_PATH}")" || return 1
+  case "$result" in
+    empty|pending) printf '%s' "$result" ;;
+    *) echo "Unexpected scheduler state" >&2; return 1 ;;
+  esac
 }
 
 write_state() {
@@ -169,17 +174,19 @@ log "State DB path: ${STATE_DB_PATH}"
 log "Batch run root: ${BATCH_RUN_ROOT}"
 log "Log root: ${LOG_ROOT}"
 
-if ! state_exists; then
+STATE="$(probe_state)"
+if [[ "$STATE" == empty ]]; then
   RECOVERED_RUN_DIR="$(
     Rscript "${STATE_TOOL}" find-active --run-root "${BATCH_RUN_ROOT}" 2>/dev/null || true
   )"
   if [[ -n "${RECOVERED_RUN_DIR}" ]]; then
     log "Recovered active submitted run without scheduled state: ${RECOVERED_RUN_DIR}"
     write_state "${RECOVERED_RUN_DIR}"
+    STATE=pending
   fi
 fi
 
-if state_exists; then
+if [[ "$STATE" == pending ]]; then
   RUN_DIR="$(state_field run_dir)"
   if [[ ! -f "${RUN_DIR}/manifest.json" ]]; then
     log "State points at a missing manifest: ${RUN_DIR}/manifest.json"
@@ -190,7 +197,7 @@ if state_exists; then
   run_logged "${RUN_DIR}" "${BATCH_RUNNER}" --mode check --run-dir "${RUN_DIR}" --retrieve-output
   write_state "${RUN_DIR}"
 
-  STATUS="$(state_field status || true)"
+  STATUS="$(state_field status)"
   log "Batch status: ${STATUS}"
 
   case "${STATUS}" in

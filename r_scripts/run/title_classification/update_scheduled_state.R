@@ -36,6 +36,7 @@ usage <- function() {
       "Usage:",
       "  update_scheduled_state.R write --run-dir PATH [--status STATUS] [--applied-at ISO] [--db-path PATH]",
       "  update_scheduled_state.R get --field NAME [--db-path PATH]",
+      "  update_scheduled_state.R probe [--db-path PATH]",
       "  update_scheduled_state.R exists [--db-path PATH]",
       "  update_scheduled_state.R archive --archive-path PATH [--db-path PATH]",
       "  update_scheduled_state.R clear [--archive-path PATH] [--db-path PATH]",
@@ -73,8 +74,9 @@ state_db_path <- function() {
 }
 
 connect_state_db <- function() {
-  con <- duckdb_connect(db_path = state_db_path())
-  ensure_title_classification_schema(con)
+  read_only <- command %in% c("probe", "exists", "get", "archive")
+  con <- duckdb_batch_connect(db_path = state_db_path(), read_only = read_only)
+  if (!read_only) ensure_title_classification_schema(con)
   con
 }
 
@@ -248,7 +250,7 @@ if (command == "write") {
     status_override = arg_value("--status", NULL),
     applied_at = arg_value("--applied-at", NULL)
   )
-  write_state(con, state)
+  DBI::dbWithTransaction(con, write_state(con, state))
   cat(state_db_path(), "\n", sep = "")
   quit(status = 0, save = "no")
 }
@@ -268,6 +270,12 @@ if (command == "get") {
   } else {
     cat(as.character(value[[1]]), "\n", sep = "")
   }
+  quit(status = 0, save = "no")
+}
+
+if (command == "probe") {
+  # A failed read must never authorize submission of a second batch.
+  cat(if (is.null(read_state(con))) "empty" else "pending")
   quit(status = 0, save = "no")
 }
 

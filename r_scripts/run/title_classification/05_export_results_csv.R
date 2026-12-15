@@ -37,7 +37,7 @@ out_csv <- arg_value(
 
 db_path <- if (nzchar(db_path_arg)) db_path_arg else talent_lakehouse_db_path()
 con <- title_classification_connect(db_path = db_path, read_only = TRUE)
-on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+on.exit(if (DBI::dbIsValid(con)) DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
 version <- load_active_title_version(con, title_version_id)
 
 where_parts <- c(
@@ -79,6 +79,7 @@ query <- paste0(
   limit_sql
 )
 rows <- DBI::dbGetQuery(con, query, params = params)
+DBI::dbDisconnect(con, shutdown = TRUE)
 
 format_csv_datetime <- function(values) {
   parsed <- suppressWarnings(as.POSIXct(values, tz = "UTC"))

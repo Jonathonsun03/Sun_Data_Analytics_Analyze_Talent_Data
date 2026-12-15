@@ -4,7 +4,7 @@ title_classification_connect <- function(db_path = NULL, read_only = FALSE) {
   if (is.null(db_path) || !nzchar(db_path)) {
     db_path <- talent_lakehouse_db_path()
   }
-  duckdb_connect(db_path = db_path, read_only = read_only)
+  duckdb_batch_connect(db_path = db_path, read_only = read_only)
 }
 
 title_classification_pipeline_run_id <- function(prefix = "title_classification") {

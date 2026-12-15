@@ -55,7 +55,7 @@ force_reclassify <- has_flag("--force-reclassify")
 
 db_path <- if (nzchar(db_path_arg)) db_path_arg else talent_lakehouse_db_path()
 con <- title_classification_connect(db_path = db_path, read_only = TRUE)
-on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+on.exit(if (DBI::dbIsValid(con)) DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
 version <- load_active_title_version(con, title_version_id)
 pending <- list_pending_title_classifications(
   con = con,
@@ -71,6 +71,16 @@ if (limit_per_talent > 0L && nrow(pending) > 0L) {
   )
   rownames(pending) <- NULL
 }
+
+# Materialize the prompt inputs from the same snapshot before generating files.
+bundles <- list()
+for (code in unique(as.character(pending$talent_code))) {
+  talent_assert_processing(code)
+  bundles[[code]] <- load_title_prompt_bundle(
+    con, talent_code = code, title_version_id = version$title_version_id[[1]]
+  )
+}
+DBI::dbDisconnect(con, shutdown = TRUE)
 
 run_dir <- file.path(run_root, run_id)
 if (dir.exists(run_dir)) stop("Run directory already exists: ", run_dir)
@@ -121,11 +131,7 @@ if (nrow(pending) > 0L) {
   for (talent_code in unique(pending$talent_code)) {
     talent_assert_processing(talent_code)
     talent_rows <- pending[pending$talent_code == talent_code, , drop = FALSE]
-    prompt_bundle <- load_title_prompt_bundle(
-      con,
-      talent_code = talent_code,
-      title_version_id = version$title_version_id[[1]]
-    )
+    prompt_bundle <- bundles[[as.character(talent_code)]]
     prompt_profiles[[talent_code]] <- prompt_bundle$profile_id
     starts <- seq.int(1L, nrow(talent_rows), by = batch_size)
     for (batch_index in seq_along(starts)) {

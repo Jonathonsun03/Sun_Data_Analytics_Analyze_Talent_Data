@@ -5,10 +5,13 @@ import argparse
 import hashlib
 import json
 import sys
+import os
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
+import duckdb
 import pandas as pd
 
 
@@ -65,49 +68,72 @@ def mapping_checksum(mapping: pd.DataFrame, config: dict[str, object]) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
+def open_catalog(db_path: Path, *, read_only: bool):
+    """Wait only on acquisition. Never replay a transaction."""
+    marker = Path(os.environ.get(
+        "COLLECTION_ACTIVE_MARKER", db_path.parent.parent / "Logs" / "collection-active"
+    ))
+    deadline = time.monotonic() + 300
+    while True:
+        if not marker.exists():
+            try:
+                return connect_lakehouse(db_path, read_only=read_only)
+            except duckdb.IOException as error:
+                if "conflicting lock" not in str(error).lower() or time.monotonic() >= deadline:
+                    raise
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise RuntimeError("Timed out waiting for the shared DuckDB access window")
+        time.sleep(min(5, remaining))
+
+
 def main() -> None:
     args = parse_args()
-    db_path = args.db_path or unified_database_path()
-    con = connect_lakehouse(db_path, read_only=not args.execute)
+    db_path = Path(args.db_path or unified_database_path())
+    query = load_sql_query("unified_db", "normalization", "current_title_tags.sql")
+    with open_catalog(db_path, read_only=True) as reader:
+        source = reader.execute(query).fetchdf()
+
+    title_version_ids = sorted(source["title_version_id"].dropna().unique())
+    source_title_version_id = (
+        str(title_version_ids[0]) if len(title_version_ids) == 1 else None
+    )
+    tags = extract_tags(source)
+    mapping = build_tag_mapping(
+        tags,
+        fuzzy_score_cutoff=FUZZY_SCORE_CUTOFF,
+        fuzzy_high_confidence_cutoff=FUZZY_HIGH_CONFIDENCE_CUTOFF,
+    )
+    config = {
+        "method": METHOD,
+        "fuzzy_score_cutoff": FUZZY_SCORE_CUTOFF,
+        "fuzzy_high_confidence_cutoff": FUZZY_HIGH_CONFIDENCE_CUTOFF,
+        "source_title_version_id": source_title_version_id,
+    }
+    checksum = mapping_checksum(mapping, config)
+    dictionary_version = f"title-tags-{checksum[:12]}"
+    changed = int(mapping["normalization_method"].ne("unchanged").sum())
+    canonical_count = int(mapping["canonical_label"].nunique())
+
+    print(f"Database: {db_path}")
+    print(f"Current classified titles: {len(source)}")
+    print(f"Raw tag assignments: {len(tags)}")
+    print(f"Distinct raw labels: {len(mapping)}")
+    print(f"Canonical labels: {canonical_count}")
+    print(f"Changed mappings: {changed}")
+    print(f"Dictionary version: {dictionary_version}")
+
+    if not args.execute:
+        print("Preview only; rerun with --execute to publish.")
+        return
+    if mapping.empty:
+        raise RuntimeError("No current title tags were available to publish.")
+
+    con = open_catalog(db_path, read_only=False)
     try:
-        source = con.execute(
-            load_sql_query("unified_db", "normalization", "current_title_tags.sql")
-        ).fetchdf()
-        title_version_ids = sorted(source["title_version_id"].dropna().unique())
-        source_title_version_id = (
-            str(title_version_ids[0]) if len(title_version_ids) == 1 else None
-        )
-        tags = extract_tags(source)
-        mapping = build_tag_mapping(
-            tags,
-            fuzzy_score_cutoff=FUZZY_SCORE_CUTOFF,
-            fuzzy_high_confidence_cutoff=FUZZY_HIGH_CONFIDENCE_CUTOFF,
-        )
-        config = {
-            "method": METHOD,
-            "fuzzy_score_cutoff": FUZZY_SCORE_CUTOFF,
-            "fuzzy_high_confidence_cutoff": FUZZY_HIGH_CONFIDENCE_CUTOFF,
-            "source_title_version_id": source_title_version_id,
-        }
-        checksum = mapping_checksum(mapping, config)
-        dictionary_version = f"title-tags-{checksum[:12]}"
-        changed = int(mapping["normalization_method"].ne("unchanged").sum())
-        canonical_count = int(mapping["canonical_label"].nunique())
-
-        print(f"Database: {db_path}")
-        print(f"Current classified titles: {len(source)}")
-        print(f"Raw tag assignments: {len(tags)}")
-        print(f"Distinct raw labels: {len(mapping)}")
-        print(f"Canonical labels: {canonical_count}")
-        print(f"Changed mappings: {changed}")
-        print(f"Dictionary version: {dictionary_version}")
-
-        if not args.execute:
-            print("Preview only; rerun with --execute to publish.")
-            return
-        if mapping.empty:
-            raise RuntimeError("No current title tags were available to publish.")
-
+        # Revalidate under the writer lock before changing any active labels.
+        if not source.equals(con.execute(query).fetchdf()):
+            raise RuntimeError("Title inputs changed during normalization; publication deferred")
         pipeline_run_id = (
             "tag_normalization_"
             + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
