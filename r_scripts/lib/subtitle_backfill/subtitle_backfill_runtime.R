@@ -48,8 +48,10 @@ subtitle_backfill_config <- function() {
   )
   list(
     max_runtime_sec = subtitle_backfill_env_number("SUBTITLE_BACKFILL_MAX_RUNTIME_SEC", 14400),
-    track_start_cutoff = if (subtitle_backfill_env_bool("SUBTITLE_BACKFILL_STOP_AT_NOON_ET")) {
-      subtitle_backfill_noon_et()
+    track_start_cutoff = if (subtitle_backfill_env_bool("SUBTITLE_BACKFILL_STOP_AT_1PM_ET")) {
+      subtitle_backfill_cutoff_et()
+    } else if (subtitle_backfill_env_bool("SUBTITLE_BACKFILL_STOP_AT_NOON_ET")) {
+      subtitle_backfill_cutoff_et(hour = 12L)
     },
     dry_run = subtitle_backfill_env_bool(
       "SUBTITLE_BACKFILL_DRY_RUN",

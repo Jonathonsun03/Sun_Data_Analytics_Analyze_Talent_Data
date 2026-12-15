@@ -3,12 +3,12 @@
 source(here::here("r_scripts", "lib", "subtitle_backfill", "subtitle_backfill_access.R"), local = TRUE)
 
 subtitle_backfill_with_writer <- function(
-    db_path, operation, connection_attempts = 12L, retry_delay_sec = 5,
-    honor_stop = TRUE) {
+    db_path, operation, connection_attempts = 61L, retry_delay_sec = 5,
+    honor_stop = TRUE, grace_sec = 60) {
   subtitle_backfill_with_connection(
     db_path, operation, read_only = FALSE,
     connection_attempts = connection_attempts, retry_delay_sec = retry_delay_sec,
-    honor_stop = honor_stop
+    honor_stop = honor_stop, grace_sec = grace_sec
   )
 }
 
@@ -102,7 +102,8 @@ finish_subtitle_backfill_attempt <- function(
     as.integer(value[[1]])
   }
 
-  subtitle_backfill_with_writer(db_path, honor_stop = FALSE, operation = function(con) {
+  grace <- if (identical(track_result$status, "cancelled")) 60 else 300
+  subtitle_backfill_with_writer(db_path, honor_stop = FALSE, grace_sec = grace, operation = function(con) {
     DBI::dbExecute(
       con,
       paste(

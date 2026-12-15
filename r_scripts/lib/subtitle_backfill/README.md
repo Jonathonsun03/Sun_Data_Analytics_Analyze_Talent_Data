@@ -1,5 +1,20 @@
 # Subtitle backfill library
 
+After PostgreSQL cutover, the final nightly DuckDB refresh supplies
+`text.subtitle_units` and `catalog.videos` from the same committed snapshot.
+Corrections replace prior source rows before discovery. The existing source
+checksum controls checkpoint reuse and reprocessing. Sentence results,
+checkpoints and attempts stay in DuckDB. The collection marker covers the
+refresh. PostgreSQL file collection and API requests no longer reserve that
+marker. Each connection retries lock conflicts for up to five minutes while
+honoring stops and runtime limits. Attempt status writes allow up to five minutes for a refresh.
+A cooperative stop or expired budget caps the remaining wait at 60 seconds.
+Cancelled attempts and final run cleanup keep a 60-second grace per write.
+Failed two-GPU attempts count toward the video limit. After a track failure,
+an unhealthy inference API or dedicated FullStop tunnel ends the batch. A separate nightly publisher mirrors changed cleaned tracks to
+PostgreSQL for client reads. Check the [nightly handoff](../../../bin/linux/analytics/README.md)
+if the inventory is stale. The scheduled worker retains the GPU handoff.
+
 Backfill functions are separated by responsibility:
 
 | File | Responsibility |
@@ -67,17 +82,17 @@ The shared DuckDB table definitions remain in
 `r_scripts/lib/duckdb/subtitle_sentence_schema.R` because they define canonical
 storage rather than backfill execution.
 
-## Scheduled noon cutoff and manual runtime budgets
+## Scheduled Eastern cutoff and manual runtime budgets
 
-The scheduled service starts at 7:00 a.m. Eastern and stops admitting new
-tracks at noon Eastern. The admitted track can finish and publish after noon.
+The scheduled service starts after nightly success and stops admitting new
+tracks at 1 p.m. Eastern. The admitted track can finish and publish after the cutoff.
 When the cutoff leaves tracks queued, the batch summary records
 `track_start_cutoff_reached=true`. A successful batch records `completed`.
 
 Manual executable runs default to a 14,400-second (four-hour) processing budget from
 runner configuration, including collection waits and inference startup. Override
 with `SUBTITLE_BACKFILL_MAX_RUNTIME_SEC` or the wrapper's `--max-runtime-sec`;
-zero disables that elapsed-time budget. The scheduled service uses its noon
+zero disables that elapsed-time budget. The scheduled service uses its 1 p.m. Eastern
 cutoff. Dry runs list candidates at any time of day.
 
 The deadline shares the cooperative dashboard stop condition. It is checked

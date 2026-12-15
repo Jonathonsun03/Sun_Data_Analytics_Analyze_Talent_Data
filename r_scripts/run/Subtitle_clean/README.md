@@ -67,10 +67,10 @@ Keep the production API on port 8000. On the analytics container, open the tunne
 
 ## Scheduled two-GPU handoff
 
-The daily systemd service starts at 7:00 a.m. Eastern. With
-`SUBTITLE_BACKFILL_STOP_AT_NOON_ET=true`, it stops starting videos at
-12:00 p.m. Eastern, including during backlog catch-up. The active video can
-finish inference and publication after noon. A catch-up launch after noon
+The systemd service starts after successful nightly dashboard publication. With
+`SUBTITLE_BACKFILL_STOP_AT_1PM_ET=true`, it stops starting videos at
+1:00 p.m. Eastern, including during backlog catch-up. The active video can
+finish inference and publication after the cutoff. A catch-up launch after the cutoff
 skips processing for the day. The service uses the `America/New_York` time zone
 year-round and leaves systemd's start timeout unlimited so publication can finish.
 The dashboard stop control remains available throughout the run.
@@ -98,7 +98,7 @@ file. While the parent processes speaker breaks and publishes the previous track
 the child can punctuate one distinct subsequent video. The parent owns DuckDB
 connections and publication. It rereads and validates the checkpoint before
 speaker inference, and rechecks the source checksum before publishing. The two
-stages never write the same video's checkpoint concurrently. At noon the
+stages never write the same video's checkpoint concurrently. At 1 p.m. Eastern the
 runner closes admission to new lookahead work. A prefetched video awaiting its
 turn stays queued for the next run and retains its saved blocks. A missing GPU
 worker fails visibly.
@@ -109,5 +109,5 @@ and publication status. It ignores records from earlier runs.
 
 To revert the daily service to serial mode temporarily, override
 `SUBTITLE_BACKFILL_TWO_GPU=false` on `sun-data-subtitle-backfill.service` and
-reload the user manager. The timer and published data use the same schedule
+reload the user manager. The handoff and published data use the same schedule
 and schema in either mode.

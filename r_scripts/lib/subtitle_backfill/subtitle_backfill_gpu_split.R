@@ -108,7 +108,18 @@ subtitle_backfill_gpu_worker <- function(config, run_id) {
     }
     result
   }
-  list(submit = submit, take = take, close = close)
+  healthy <- function() subtitle_backfill_gpu_healthy(machine$api_url, endpoint)
+  list(submit = submit, take = take, close = close, healthy = healthy)
+}
+
+# Probe only after a failed track. Never wake, reserve or change models here.
+subtitle_backfill_gpu_healthy <- function(api_url, endpoint) {
+  tryCatch({
+    if (!isTRUE(inference_machine_api_ready(api_url))) return(FALSE)
+    response <- httr::GET(sub("/v1/punctuate$", "/health", endpoint), httr::timeout(5))
+    httr::stop_for_status(response)
+    isTRUE(grepl("GTX 1060", httr::content(response)$device, fixed = TRUE))
+  }, error = function(error) FALSE)
 }
 
 subtitle_backfill_gpu_punctuate <- function(text, url, timeout_sec, ...) {

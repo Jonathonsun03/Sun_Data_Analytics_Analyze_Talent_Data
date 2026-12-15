@@ -37,7 +37,7 @@ with_inference_machine({
 load_repo_env(repo_root = here::here())
 
 config <- subtitle_backfill_config()
-cutoff_message <- "Noon Eastern cutoff reached. No more videos will start in this batch."
+cutoff_message <- "Eastern time cutoff reached. No more videos will start in this batch."
 if (!config$dry_run && subtitle_backfill_track_start_cutoff_reached(config$track_start_cutoff)) {
   message(cutoff_message)
   return(0L)
@@ -286,7 +286,8 @@ for (track_index in seq_len(nrow(tracks))) {
   finish_subtitle_backfill_attempt(config$db_path, attempt_id, track_result)
   report_stage(track_result$status)
   if (isTRUE(track_result$examined)) examined_tracks <- examined_tracks + 1L
-  if (isTRUE(track_result$is_new)) {
+  # A failed FullStop handoff also consumes a bounded test slot.
+  if (isTRUE(track_result$is_new) || (two_gpu && identical(track_result$status, "failed"))) {
     new_videos_started <- new_videos_started + 1L
   }
 
@@ -318,6 +319,11 @@ for (track_index in seq_len(nrow(tracks))) {
     failure_text <- paste0(label, " - FAILED: ", conditionMessage(track_result$error))
     failure_messages <- c(failure_messages, failure_text)
     message(failure_text)
+    if (two_gpu && !subtitle_backfill_stop_requested(config$stop_request_path) &&
+        !gpu_worker$healthy()) {
+      message("Inference health check failed after track failure; ending batch before another track.")
+      break
+    }
   }
 
   elapsed_minutes <- as.numeric(difftime(Sys.time(), started_at, units = "mins"))

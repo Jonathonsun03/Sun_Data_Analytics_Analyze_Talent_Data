@@ -49,31 +49,34 @@ API. A ready API skips wake-on-LAN. If the API is unavailable, the runner sends
 one wake packet and waits for the host, container, and API, stopping after the
 configured readiness timeout rather than polling indefinitely.
 
-The checked-in user-systemd timer starts a two-GPU subtitle backfill daily at
-07:00 America/New_York. At noon Eastern, the service stops starting new videos
-and lets the active video finish and publish. This applies when draining a
-backlog. The next run prioritizes eligible tracks with saved checkpoints.
-While the service is active, systemd skips overlapping timer starts.
-The service sets `INFERENCE_MANAGE_CONTAINER=true`, because CT 106 may remain
-stopped after the physical host wakes. See the
-[runner README](../../../r_scripts/run/Subtitle_clean/README.md#scheduled-two-gpu-handoff).
+On CT 104, run `bash bin/linux/subtitles/install_nightly_handoff.sh` as
+jonathon from the repository root. Use `--check` for read-only preflight.
+The installer disables the legacy 07:00 user timer only after verifying
+the system handoff. The user manager requires lingering and UID 1000.
 
-Install or refresh the default timer with:
+The midnight Eastern nightly service runs collection, DuckDB refresh and
+PostgreSQL dashboard publication. Its OnSuccess starts
+`sda-subtitle-handoff.service`. Before 13:00 America/New_York this waits
+for the user oneshot to finish, then starts the protected PostgreSQL
+dashboard publisher again. A successful manual nightly retry also triggers
+the handoff. A failed nightly run leaves the GPU idle. A failed backfill
+defers completed tracks to the next regular publication. Monitor the handoff
+separately from nightly success.
 
-```bash
-mkdir -p "$HOME/.config/systemd/user"
-cp config/systemd/sun-data-subtitle-backfill.{service,timer} \
-  "$HOME/.config/systemd/user/"
-systemctl --user daemon-reload
-systemctl --user enable --now sun-data-subtitle-backfill.timer
-```
-
-Inspect the next run and recent output with:
+The runner wakes the inference host for eligible work, manages CT 106 and
+stops admitting videos at 13:00 Eastern. The current video can finish.
+See the [runner README](../../../r_scripts/run/Subtitle_clean/README.md#scheduled-two-gpu-handoff).
 
 ```bash
-systemctl --user list-timers sun-data-subtitle-backfill.timer
+systemctl list-timers talent_analytics_nightly.timer
+journalctl -u sda-subtitle-handoff -u sda-publish-dashboard
 journalctl --user -u sun-data-subtitle-backfill.service
 ```
+
+To roll back while idle, remove only the installed nightly drop-in
+`zzzz-subtitles.conf`, reload the system manager, restore the user service
+from its `.before-handoff` copy, reload the user manager and re-enable the
+legacy user timer. Its persistent schedule can trigger catch-up on start.
 
 The runner waits before DuckDB reads, publication, and bookkeeping writes while
 `<TALENT_DATALAKE_ROOT>/Logs/collection-active` exists. Set
@@ -87,16 +90,16 @@ The Bash file is only the command-line wrapper. Its R entrypoint is
 functions live in `r_scripts/lib/subtitle_backfill/`. Their individual
 responsibilities and execution order are mapped in that directory's `README.md`.
 
-For a missed morning run, use the existing service during the normal window.
-It survives terminal disconnects and respects the noon cutoff. If the last
+For a missed morning run, after successful ingestion, use the system handoff during the normal window.
+It survives terminal disconnects and respects the 1 p.m. Eastern cutoff. If the last
 run was interrupted, startup validates ownership and wakes the inference host
 before releasing the old reservation. Leave the saved lock files in place.
 
 ```bash
-systemctl --user start --no-block sun-data-subtitle-backfill.service
+sudo systemctl start --no-block sda-subtitle-handoff.service
 ```
 
-For an individual video outside the timer, run the same wrapper under
+For an individual video outside the schedule, run the same wrapper under
 systemd from the repository root. Replace VIDEO_ID with the exact ID.
 
 ```bash

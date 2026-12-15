@@ -7,6 +7,6 @@
 
 ## Scheduled handoff
 
-- Preserve the 7:00 a.m. Eastern timer and cooperative stop. At noon Eastern, stop admitting new videos and let the active video finish and publish. The runner must wake and reserve the inference service before opening the FullStop tunnel.
+- Preserve the successful nightly handoff and cooperative stop. At 1:00 p.m. Eastern, stop admitting new videos and let the active video finish and publish. The runner must wake and reserve the inference service before opening the FullStop tunnel.
 - Allow at most one lookahead track and no simultaneous writes for sibling tracks of the same video. Keep the canonical parent-side publisher.
 - Require the dedicated GPU worker and fail visibly rather than silently changing scheduling modes.

@@ -248,7 +248,7 @@ local({
     TALENT_DATALAKE_ROOT = test_root,
     TALENT_LOAD_REPO_ENV = "false",
     SUBTITLE_BACKFILL_DRY_RUN = "false",
-    SUBTITLE_BACKFILL_STOP_AT_NOON_ET = "true",
+    SUBTITLE_BACKFILL_STOP_AT_1PM_ET = "true",
     SUBTITLE_BACKFILL_MAX_RUNTIME_SEC = "0",
     SUBTITLE_BACKFILL_MAX_NEW_VIDEOS = "0",
     SUBTITLE_BACKFILL_SPEAKER_TURNS_ENABLED = "false"
@@ -256,25 +256,25 @@ local({
   runner <- new.env()
   code <- parse("r_scripts/run/Subtitle_clean/backfill_subtitle_sentences.R")
   eval(code[seq_len(length(code) - 2L)], runner)
-  past_noon <- TRUE
+  past_cutoff <- TRUE
   inference_started <- FALSE
   worker_closed <- FALSE
-  runner$subtitle_backfill_track_start_cutoff_reached <- function(cutoff) past_noon
+  runner$subtitle_backfill_track_start_cutoff_reached <- function(cutoff) past_cutoff
   runner$ensure_inference_machine <- function(...) inference_started <<- TRUE
   runner$subtitle_backfill_gpu_enabled <- function(...) TRUE
   runner$subtitle_backfill_gpu_worker <- function(...) {
     list(
       take = function(index, track) {
         stopifnot(index == 1L, identical(track$video_id[[1]], "b-new"))
-        past_noon <<- TRUE
+        past_cutoff <<- TRUE
         list(requested_blocks = 0L, reused_blocks = 1L)
       },
-      submit = function(...) stop("Prefetch started after noon."),
+      submit = function(...) stop("Prefetch started after cutoff."),
       close = function() worker_closed <<- TRUE
     )
   }
   stopifnot(runner$run_backfill() == 0L, !inference_started)
-  past_noon <- FALSE
+  past_cutoff <- FALSE
   stopifnot(runner$run_backfill() == 0L, inference_started, worker_closed)
 
   con <- DBI::dbConnect(duckdb::duckdb(), dbdir = db_path, read_only = TRUE)

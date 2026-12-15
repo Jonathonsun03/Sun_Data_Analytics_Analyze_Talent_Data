@@ -1,0 +1,14 @@
+[Unit]
+Description=Run subtitle backfill after nightly success and republish dashboard data
+After=talent_analytics_nightly.service user@1000.service
+Requires=user@1000.service
+
+[Service]
+Type=oneshot
+User=jonathon
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+Environment=TZ=America/New_York
+ExecCondition=/bin/sh -c 'test "$(/usr/bin/date +%%H)" -lt 13'
+ExecStart=/usr/bin/systemctl --user start sun-data-subtitle-backfill.service
+ExecStartPost=+/usr/bin/systemctl start sda-publish-dashboard.service
+TimeoutStartSec=infinity

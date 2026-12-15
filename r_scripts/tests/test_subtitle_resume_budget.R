@@ -7,18 +7,18 @@ source("r_scripts/lib/subtitle_backfill/subtitle_backfill_speakers.R")
 source("r_scripts/lib/subtitle_backfill/subtitle_speaker_checkpoints.R")
 
 for (example in list(
-  c("2026-11-28 16:59:59", "2026-11-28 17:00:00"),
-  c("2026-07-28 15:59:59", "2026-07-28 16:00:00")
+  c("2026-11-28 17:59:59", "2026-11-28 18:00:00"),
+  c("2026-07-28 16:59:59", "2026-07-28 17:00:00")
 )) {
-  before_noon <- as.POSIXct(example[[1]], tz = "UTC")
-  at_noon <- as.POSIXct(example[[2]], tz = "UTC")
-  cutoff <- subtitle_backfill_noon_et(before_noon)
+  before_cutoff_time <- as.POSIXct(example[[1]], tz = "UTC")
+  at_cutoff_time <- as.POSIXct(example[[2]], tz = "UTC")
+  cutoff <- subtitle_backfill_cutoff_et(before_cutoff_time)
   stopifnot(
-    identical(as.numeric(cutoff), as.numeric(at_noon)),
-    !subtitle_backfill_track_start_cutoff_reached(cutoff, before_noon),
-    subtitle_backfill_track_start_cutoff_reached(cutoff, at_noon),
-    subtitle_backfill_track_start_cutoff_reached(cutoff, at_noon + 1),
-    !subtitle_backfill_track_start_cutoff_reached(NULL, at_noon)
+    identical(as.numeric(cutoff), as.numeric(at_cutoff_time)),
+    !subtitle_backfill_track_start_cutoff_reached(cutoff, before_cutoff_time),
+    subtitle_backfill_track_start_cutoff_reached(cutoff, at_cutoff_time),
+    subtitle_backfill_track_start_cutoff_reached(cutoff, at_cutoff_time + 1),
+    !subtitle_backfill_track_start_cutoff_reached(NULL, at_cutoff_time)
   )
 }
 
@@ -150,5 +150,25 @@ local({
     FALSE
   }, error = function(error) TRUE)
   stopifnot(failed)
+})
+# Replay a refresh longer than the former one-minute attempt deadline.
+local({
+  clock <- 0
+  isolated <- new.env(parent = environment())
+  sys.source("r_scripts/lib/subtitle_backfill/subtitle_backfill_access.R", isolated)
+  isolated$proc.time <- function() c(elapsed = clock)
+  isolated$Sys.sleep <- function(seconds) clock <<- clock + seconds
+  isolated$file.exists <- function(path) clock < 80
+  isolated$subtitle_backfill_stop_requested <- function(path) FALSE
+  wait <- isolated$subtitle_backfill_access_wait
+  stopifnot(wait("marker", "stop", FALSE, 300) == 300, clock == 80)
+  clock <- 0
+  isolated$subtitle_backfill_stop_requested <- function(path) clock >= 5
+  error <- tryCatch(wait("marker", "stop", FALSE, 300), error = identity)
+  stopifnot(inherits(error, "error"), clock == 65)
+
+  sys.source("r_scripts/lib/subtitle_backfill/subtitle_backfill_gpu_split.R", isolated)
+  isolated$inference_machine_api_ready <- function(url) stop("offline")
+  stopifnot(identical(isolated$subtitle_backfill_gpu_healthy("mock", "mock"), FALSE))
 })
 cat("Subtitle resume and runtime-budget tests passed\n")
