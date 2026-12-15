@@ -1,0 +1,26 @@
+[Unit]
+Description=Publish viewer activity from the committed PostgreSQL snapshot
+Requires=postgresql@17-main.service
+After=postgresql@17-main.service sda-publish-files.service
+RequiresMountsFor=@SCRATCH@
+
+[Service]
+Type=oneshot
+User=sda_writer
+Group=sda_writer
+WorkingDirectory=@RELEASE@
+EnvironmentFile=/opt/sda-writer/paths.env
+Environment=TALENT_REPO_ROOT=@RELEASE@ TALENT_LOAD_REPO_ENV=false
+Environment=R_LIBS_USER=@RELEASE@/packages R_LIBS_SITE=NULL
+Environment=TMPDIR=@SCRATCH@ SDA_VIEWER_SCRATCH=@SCRATCH@
+Environment=HOME=/tmp TZ=UTC VIEWER_ACTIVITY_PUBLISH_DRY_RUN=false
+ExecStart=/usr/bin/Rscript --vanilla r_scripts/run/publish_viewer_activity.R --postgres-apply
+TimeoutStartSec=4h
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
+ReadWritePaths=@SCRATCH@

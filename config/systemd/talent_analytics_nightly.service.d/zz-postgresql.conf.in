@@ -1,0 +1,13 @@
+# Candidate only. Keep the existing timer and its mount dependency.
+# Wait for each oneshot so the nightly service covers the entire backup exclusion window.
+[Service]
+WorkingDirectory=/
+ExecStart=
+ExecStartPost=
+# Check the protected CLI before spending API quota on a catalog it cannot accept.
+ExecStartPre=/usr/bin/env -i PATH=/usr/bin:/bin PYTHONPATH=/opt/sda-writer:/opt/sda-writer/packages TALENT_LIFECYCLE_LIB_ROOT=/opt/sda-writer OPENBLAS_NUM_THREADS=1 /bin/bash -eo pipefail -c '/usr/bin/python3 -P -S -B -m py_scripts.run.datalake.transfer_identities --help | /usr/bin/grep -F -- --apply-catalog-input'
+ExecStart=+/usr/bin/systemctl start sda-publish-files.service
+ExecStart=+/usr/bin/systemctl start sda-publish-viewers.service
+# The existing override runs this final step as jonathon, using sda_reader.
+ExecStart=/bin/bash ${HOME}/sun_data_analytics_projects/Sun_Data_Analytics_Talent_Repo/bin/linux/datalake/sync_lakehouse.sh --refresh-duckdb
+TimeoutStartSec=24h
