@@ -24,6 +24,7 @@ dashboard_resolve_data_root <- function(data_source = c("datalake", "staging"), 
 }
 
 dashboard_resolve_database_path <- function(database_path = NULL) {
+  if (inherits(database_path, "dashboard_postgres")) return(database_path)
   if (!is.null(database_path) && length(database_path) > 0 &&
       !is.na(database_path[[1]]) && nzchar(trimws(as.character(database_path[[1]])))) {
     path <- trimws(as.character(database_path[[1]]))
@@ -97,15 +98,13 @@ dashboard_select_unified_talent <- function(con, talent) {
 }
 
 dashboard_unified_talent_catalog <- function(database_path = NULL) {
-  if (!requireNamespace("DBI", quietly = TRUE) ||
-      !requireNamespace("duckdb", quietly = TRUE)) {
-    stop("Packages `DBI` and `duckdb` are required for the unified database.", call. = FALSE)
-  }
-
   database_path <- dashboard_resolve_database_path(database_path)
   con <- dashboard_connect_reader(database_path)
-  on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  on.exit(DBI::dbDisconnect(con), add = TRUE)
+  dash_data_talent_catalog(con)
+}
 
+dash_data_talent_catalog <- function(con) {
   catalog <- DBI::dbGetQuery(
     con,
     paste(
@@ -164,20 +163,18 @@ dashboard_unified_talent_catalog <- function(database_path = NULL) {
 }
 
 dashboard_load_unified_database <- function(
-  database_path, talent, scope = c("full", "latest"), start_date = NULL, end_date = NULL
+  database_path, talent, scope = c("full", "latest"), start_date = NULL, end_date = NULL,
+  backend = c("duckdb", "postgres")
 ) {
   scope <- match.arg(scope)
-  if (!requireNamespace("DBI", quietly = TRUE) ||
-      !requireNamespace("duckdb", quietly = TRUE) ||
-      !requireNamespace("jsonlite", quietly = TRUE)) {
-    stop(
-      "Packages `DBI`, `duckdb`, and `jsonlite` are required for the unified database.",
-      call. = FALSE
-    )
-  }
-
+  backend <- match.arg(backend)
+  if (backend == "postgres") database_path <- dashboard_client_database(backend)
   con <- dashboard_connect_reader(database_path)
-  on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  on.exit(DBI::dbDisconnect(con), add = TRUE)
+  if (inherits(con, "PqConnection")) {
+    DBI::dbBegin(con)
+    DBI::dbExecute(con, "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+  }
 
   talent_row <- dashboard_select_unified_talent(con, talent)
   talent_code <- talent_row$talent_code[[1]]
@@ -192,7 +189,7 @@ dashboard_load_unified_database <- function(
     stop("No analytics snapshots are available in the selected date range.", call. = FALSE)
   }
 
-  titles <- DBI::dbGetQuery(
+  titles <- lakehouse_bound_query(
     con,
     paste(
       "WITH ranked AS (",
@@ -249,11 +246,12 @@ dashboard_load_unified_database <- function(
        FROM normalization.active_label_mappings
        WHERE dictionary_id = 'title_tags'"
     ),
-    error = function(e) data.frame(
-      raw_label = character(),
-      canonical_label = character()
-    )
+    error = function(e) {
+      if (inherits(con, "PqConnection")) stop(e)
+      data.frame(raw_label = character(), canonical_label = character())
+    }
   )
+  if (inherits(con, "PqConnection")) DBI::dbCommit(con)
   canonical_tag_lookup <- stats::setNames(
     tag_mapping$canonical_label,
     tag_mapping$raw_label

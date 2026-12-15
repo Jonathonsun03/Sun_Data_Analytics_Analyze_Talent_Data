@@ -184,7 +184,7 @@ DT::DTOutput("content_table")
 #| label: server
 #| context: server
 #| include: false
-database <- dashboard_resolve_database_path()
+database <- dashboard_client_database()
 portfolio <- dash_ui_portfolio_session(input, output, session, database)
 talents <- reactive(portfolio$filters()$talents)
 load_selection <- function(content_only = FALSE) {

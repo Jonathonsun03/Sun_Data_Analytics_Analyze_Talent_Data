@@ -127,10 +127,10 @@ dashboard_load_company_analytics <- function(
 
   database_path <- dashboard_resolve_database_path(database_path)
   con <- dashboard_connect_reader(database_path)
-  on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  on.exit(DBI::dbDisconnect(con), add = TRUE)
 
   placeholders <- paste(rep("?", length(talent_codes)), collapse = ", ")
-  requested_talents <- DBI::dbGetQuery(
+  requested_talents <- lakehouse_bound_query(
     con,
     paste0(
       "SELECT talent_code, talent_name",
@@ -181,13 +181,13 @@ dashboard_load_company_analytics <- function(
     " a.snapshot_date AS date,",
     " v.content_type AS \"Content Type\",",
     " a.views,",
-    " a.estimated_minutes_watched AS estimatedMinutesWatched,",
-    " a.average_view_duration AS averageViewDuration,",
-    " a.average_view_percentage AS averageViewPercentage,",
-    " a.subscribers_gained AS subscribersGained,",
-    " a.subscribers_lost AS subscribersLost,",
-    " v.duration_seconds AS DurationSeconds,",
-    " v.duration_iso AS DurationISO,",
+    " a.estimated_minutes_watched AS \"estimatedMinutesWatched\",",
+    " a.average_view_duration AS \"averageViewDuration\",",
+    " a.average_view_percentage AS \"averageViewPercentage\",",
+    " a.subscribers_gained AS \"subscribersGained\",",
+    " a.subscribers_lost AS \"subscribersLost\",",
+    " v.duration_seconds AS \"DurationSeconds\",",
+    " v.duration_iso AS \"DurationISO\",",
     " a.talent_code,",
     " t.talent_name AS catalog_talent_name",
     " FROM filtered AS a",
@@ -204,7 +204,7 @@ dashboard_load_company_analytics <- function(
     " JOIN catalog.talents AS t ON t.talent_code = a.talent_code",
     " ORDER BY a.talent_code, a.video_id"
   )
-  analytics_raw <- DBI::dbGetQuery(con, analytics_sql, params = analytics_params)
+  analytics_raw <- lakehouse_bound_query(con, analytics_sql, params = analytics_params)
   if (nrow(analytics_raw) == 0) {
     stop("No analytics snapshots are available for the selected filters.", call. = FALSE)
   }
@@ -227,7 +227,7 @@ dashboard_load_company_analytics <- function(
     " WHERE r.row_number = 1",
     " ORDER BY r.talent_code, r.video_id"
   )
-  classifications <- DBI::dbGetQuery(
+  classifications <- lakehouse_bound_query(
     con,
     classification_sql,
     params = as.list(talent_codes)

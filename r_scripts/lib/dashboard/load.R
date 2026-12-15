@@ -1,5 +1,12 @@
 # Dashboard composition root. Source this file from dashboard entrypoints.
 
+# A service can supply its PostgreSQL driver without changing the project library.
+dashboard_driver_library <- Sys.getenv("SDA_DASHBOARD_R_LIBRARY")
+if (nzchar(dashboard_driver_library)) {
+  if (!dir.exists(dashboard_driver_library)) stop("Dashboard driver library is unavailable")
+  .libPaths(c(dashboard_driver_library, .libPaths()))
+}
+
 suppressPackageStartupMessages({
   library(here)
   library(dplyr)
@@ -61,6 +68,7 @@ dashboard_source("r_scripts", "lib", "linear_regression", "day_of_week", "topic_
 # Dashboard authorization, data, metric, and recommendation layers.
 dashboard_source("r_scripts", "lib", "dashboard", "auth", "access.R")
 dashboard_source("r_scripts", "lib", "dashboard", "data", "sources.R")
+dashboard_source("r_scripts", "lib", "dashboard", "data", "postgres.R")
 dashboard_source("r_scripts", "lib", "dashboard", "data", "mart.R")
 dashboard_source("r_scripts", "lib", "dashboard", "data", "snapshot_queries.R")
 dashboard_source("r_scripts", "lib", "dashboard", "data", "snapshot_metrics.R")

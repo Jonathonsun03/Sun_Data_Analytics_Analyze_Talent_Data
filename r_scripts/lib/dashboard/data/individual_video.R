@@ -1,19 +1,15 @@
 # Permission-scoped individual-video catalog and history loaders.
 
 dashboard_individual_video_catalog <- function(database_path, talent_code) {
-  if (!requireNamespace("DBI", quietly = TRUE) ||
-      !requireNamespace("duckdb", quietly = TRUE)) {
-    stop("Packages `DBI` and `duckdb` are required for the unified database.", call. = FALSE)
-  }
   if (length(talent_code) != 1 || is.na(talent_code) || !nzchar(talent_code)) {
     stop("A single talent code is required.", call. = FALSE)
   }
 
   database_path <- dashboard_resolve_database_path(database_path)
   con <- dashboard_connect_reader(database_path)
-  on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  on.exit(DBI::dbDisconnect(con), add = TRUE)
 
-  catalog <- DBI::dbGetQuery(
+  catalog <- lakehouse_bound_query(
     con,
     paste(
       "WITH coverage AS (",
@@ -111,10 +107,6 @@ dashboard_load_individual_video_transcript <- function(
   talent_code,
   video_id
 ) {
-  if (!requireNamespace("DBI", quietly = TRUE) ||
-      !requireNamespace("duckdb", quietly = TRUE)) {
-    stop("Packages `DBI` and `duckdb` are required for the unified database.", call. = FALSE)
-  }
   if (length(talent_code) != 1 || is.na(talent_code) || !nzchar(talent_code) ||
       length(video_id) != 1 || is.na(video_id) || !nzchar(video_id)) {
     stop("A single talent code and video ID are required.", call. = FALSE)
@@ -122,7 +114,7 @@ dashboard_load_individual_video_transcript <- function(
 
   database_path <- dashboard_resolve_database_path(database_path)
   con <- dashboard_connect_reader(database_path)
-  on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  on.exit(DBI::dbDisconnect(con), add = TRUE)
 
   subtitles <- data.frame()
   subtitle_status <- "missing"
@@ -134,9 +126,9 @@ dashboard_load_individual_video_transcript <- function(
     sentence_end_select <- if ("end_sec" %in% sentence_columns) {
       "subtitle.end_sec AS end_seconds,"
     } else {
-      "CAST(NULL AS DOUBLE) AS end_seconds,"
+      "CAST(NULL AS DOUBLE PRECISION) AS end_seconds,"
     }
-    subtitles <- DBI::dbGetQuery(
+    subtitles <- lakehouse_bound_query(
       con,
       paste(
         "SELECT channel.channel_name AS speaker,",
@@ -172,7 +164,7 @@ dashboard_load_individual_video_transcript <- function(
     } else {
       "CAST(NULL AS VARCHAR) AS timestamp_end_raw,"
     }
-    subtitles <- DBI::dbGetQuery(
+    subtitles <- lakehouse_bound_query(
       con,
       paste(
         "SELECT",
@@ -200,7 +192,7 @@ dashboard_load_individual_video_transcript <- function(
     }
   }
 
-  chat <- DBI::dbGetQuery(
+  chat <- lakehouse_bound_query(
     con,
     paste(
       "SELECT",
@@ -276,10 +268,6 @@ dashboard_load_individual_video_history <- function(
   talent_code,
   video_id
 ) {
-  if (!requireNamespace("DBI", quietly = TRUE) ||
-      !requireNamespace("duckdb", quietly = TRUE)) {
-    stop("Packages `DBI` and `duckdb` are required for the unified database.", call. = FALSE)
-  }
   if (length(talent_code) != 1 || is.na(talent_code) || !nzchar(talent_code) ||
       length(video_id) != 1 || is.na(video_id) || !nzchar(video_id)) {
     stop("A single talent code and video ID are required.", call. = FALSE)
@@ -287,9 +275,9 @@ dashboard_load_individual_video_history <- function(
 
   database_path <- dashboard_resolve_database_path(database_path)
   con <- dashboard_connect_reader(database_path)
-  on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  on.exit(DBI::dbDisconnect(con), add = TRUE)
 
-  history <- DBI::dbGetQuery(
+  history <- lakehouse_bound_query(
     con,
     paste(
       "SELECT",

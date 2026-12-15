@@ -31,7 +31,8 @@ load_viewer_video_activity <- function(
     params <- c(params, list(minimum_messages))
   }
 
-  DBI::dbGetQuery(
+  read <- if (inherits(con, "PqConnection")) lakehouse_bound_query else DBI::dbGetQuery
+  read(
     con,
     paste(
       "SELECT activity.talent_code, talent.talent_name, activity.channel_id,",
@@ -79,7 +80,8 @@ load_available_live_videos <- function(
     params <- c(params, list(as.Date(end_date[[1]])))
   }
 
-  DBI::dbGetQuery(
+  read <- if (inherits(con, "PqConnection")) lakehouse_bound_query else DBI::dbGetQuery
+  read(
     con,
     paste(
       "SELECT video.video_id, video.title AS video_title, video.talent_code,",
@@ -102,11 +104,14 @@ load_title_classification_contributions <- function(con, talent_code = NULL) {
   filter_sql <- if (is.null(talent_code) || !nzchar(talent_code)) "" else "AND status.talent_code = ?"
   params <- if (nzchar(filter_sql)) list(talent_code) else list()
 
-  classified <- DBI::dbGetQuery(
+  read <- if (inherits(con, "PqConnection")) lakehouse_bound_query else DBI::dbGetQuery
+  classified <- read(
     con,
     paste(
-      "SELECT status.video_id, status.talent_code, status.title AS video_title,",
-      "result.confidence, result.classification_json, performance.views AS video_views",
+      "WITH ranked AS (SELECT status.video_id, status.talent_code, status.title AS video_title,",
+      "result.confidence, result.classification_json, performance.views AS video_views,",
+      "ROW_NUMBER() OVER (PARTITION BY status.talent_code, status.video_id",
+      "ORDER BY result.created_at DESC NULLS LAST, result.confidence DESC NULLS LAST) AS rn",
       "FROM classification.title_classification_status AS status",
       "JOIN classification.title_classification_results AS result",
       "ON result.video_id = status.video_id",
@@ -119,11 +124,8 @@ load_title_classification_contributions <- function(con, talent_code = NULL) {
       "AND performance.talent_code = status.talent_code",
       "AND performance.channel_id = status.channel_id",
       "WHERE status.is_classified", filter_sql,
-      "QUALIFY ROW_NUMBER() OVER (",
-      "PARTITION BY status.talent_code, status.video_id",
-      "ORDER BY result.created_at DESC NULLS LAST, result.confidence DESC NULLS LAST",
-      ") = 1",
-      "ORDER BY status.talent_code, status.video_id"
+      ") SELECT video_id, talent_code, video_title, confidence, classification_json, video_views",
+      "FROM ranked WHERE rn = 1 ORDER BY talent_code, video_id"
     ),
     params = params
   )
@@ -136,6 +138,7 @@ load_title_classification_contributions <- function(con, talent_code = NULL) {
     )
   )
 
+  classified$video_views <- as.numeric(classified$video_views)
   parsed <- lapply(classified$classification_json, function(value) {
     tryCatch(jsonlite::fromJSON(value, simplifyVector = TRUE), error = function(error) NULL)
   })
@@ -164,7 +167,9 @@ load_title_classification_contributions <- function(con, talent_code = NULL) {
       stringsAsFactors = FALSE
     )
   })
-  tag_edges <- dplyr::bind_rows(tag_rows) %>%
+  empty_tags <- classified[0, c("video_id", "talent_code", "video_title", "confidence", "video_views")]
+  empty_tags$raw_label <- character()
+  tag_edges <- dplyr::bind_rows(empty_tags, tag_rows) %>%
     dplyr::filter(nzchar(.data$raw_label)) %>%
     dplyr::inner_join(mappings, by = "raw_label") %>%
     dplyr::transmute(
@@ -224,7 +229,8 @@ load_viewer_profiles <- function(con, talent_code = NULL) {
   filter_sql <- if (is.null(talent_code) || !nzchar(talent_code)) "" else "WHERE profile.talent_code = ?"
   params <- if (nzchar(filter_sql)) list(talent_code) else list()
 
-  DBI::dbGetQuery(
+  read <- if (inherits(con, "PqConnection")) lakehouse_bound_query else DBI::dbGetQuery
+  read(
     con,
     paste(
       "SELECT profile.*, talent.talent_name,",

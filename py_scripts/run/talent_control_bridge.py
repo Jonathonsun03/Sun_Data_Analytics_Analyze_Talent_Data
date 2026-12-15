@@ -16,11 +16,10 @@ def main():
     # Service EnvironmentFile supplies configuration; do not load a writer's repo .env.
     if control_root() is None:
         raise RuntimeError("TALENT_CONTROL_ROOT is required")
-    database = Path(os.environ["UNIFIED_CATALOG_DB_PATH"]).resolve(strict=True)
     with make_server((os.environ.get("TALENT_BRIDGE_HOST", "127.0.0.1"),
                       int(os.environ.get("TALENT_BRIDGE_PORT", "8765"))),
                      secret=os.environ.get("TALENT_BRIDGE_SECRET", ""),
-                     catalog_reader=lambda: read_catalog(database)) as server:
+                     catalog_reader=lambda: read_catalog(backend="postgresql")) as server:
         server.serve_forever()
 
 

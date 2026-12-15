@@ -1,9 +1,14 @@
 # Community-dashboard data access and assembly.
 
-dashboard_community_talent_catalog <- function(database_path = NULL) {
-  database_path <- dashboard_resolve_database_path(database_path)
-  con <- dashboard_connect_reader(database_path)
-  on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+dash_data_community_reader <- function(database_path, backend) {
+  if (backend == "postgres") return(dash_data_postgres_reader())
+  dashboard_connect_reader(dashboard_resolve_database_path(database_path))
+}
+
+dashboard_community_talent_catalog <- function(database_path = NULL, backend = c("duckdb", "postgres")) {
+  backend <- match.arg(backend)
+  con <- dash_data_community_reader(database_path, backend)
+  on.exit(DBI::dbDisconnect(con), add = TRUE)
 
   DBI::dbGetQuery(
     con,
@@ -38,11 +43,12 @@ dashboard_load_community_data <- function(
   start_date = NULL,
   end_date = NULL,
   minimum_messages = 1L,
-  overlap_max_videos = 16L
+  overlap_max_videos = 16L,
+  backend = c("duckdb", "postgres")
 ) {
-  database_path <- dashboard_resolve_database_path(database_path)
-  con <- dashboard_connect_reader(database_path)
-  on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  backend <- match.arg(backend)
+  con <- dash_data_community_reader(database_path, backend)
+  on.exit(DBI::dbDisconnect(con), add = TRUE)
 
   activity <- load_viewer_video_activity(
     con,

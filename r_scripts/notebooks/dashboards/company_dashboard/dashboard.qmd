@@ -126,7 +126,7 @@ library(shiny)
 shiny::addResourcePath("sda-loading", here::here("r_scripts", "notebooks", "dashboards", "assets"))
 source(here::here("r_scripts", "lib", "dashboard", "load.R"))
 
-dashboard_database_path <- dashboard_resolve_database_path()
+dashboard_database_path <- dashboard_client_database()
 dashboard_startup_talents <- dashboard_unified_talent_catalog(
   dashboard_database_path
 )
@@ -1495,7 +1495,7 @@ output$method_filters <- company_render_ui(function() {
       value = c(
         filters$company_name,
         paste(selected_names, collapse = ", "),
-        "Unified DuckDB",
+        if (inherits(dashboard_database_path, "dashboard_postgres")) "PostgreSQL" else "Unified DuckDB",
         if (is.null(filters$start_date)) {
           "All available"
         } else {

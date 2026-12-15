@@ -1,6 +1,9 @@
 # One applied selection per Shiny session. Deferred reads never consult draft inputs.
-dashboard_creator_overview <- function(database_path, talent, start_date, end_date) {
-  selected <- dashboard_load_unified_database(database_path, talent, "latest", start_date, end_date)
+dashboard_creator_overview <- function(
+  database_path, talent, start_date, end_date, backend = c("duckdb", "postgres")
+) {
+  backend <- match.arg(backend)
+  selected <- dashboard_load_unified_database(database_path, talent, "latest", start_date, end_date, backend)
   files <- selected$talent_files
   titles <- selected$title_classifications
   name <- selected$talent_name
@@ -17,6 +20,7 @@ dashboard_creator_overview <- function(database_path, talent, start_date, end_da
   )
   data$selection <- list(
     database_path = database_path,
+    backend = backend,
     talent = selected$talent_code,
     name = name,
     start_date = start_date,
@@ -26,6 +30,11 @@ dashboard_creator_overview <- function(database_path, talent, start_date, end_da
 }
 
 dashboard_creator_files <- function(selection, scope) {
+  if (identical(selection$backend, "postgres")) {
+    return(dash_data_postgres_snapshots(
+      selection$talent, scope, selection$start_date, selection$end_date
+    ))
+  }
   con <- dashboard_connect_reader(selection$database_path)
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
   active <- dashboard_select_unified_talent(con, selection$talent)

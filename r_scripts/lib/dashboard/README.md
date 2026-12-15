@@ -39,7 +39,7 @@ Check that the dates change immediately and plots refresh only on Apply.
   Performance and topic longevity share one lifecycle calculation. The
   selected history includes the first, last and preceding observations per
   video so the panel can derive whole-history fields and the first delta.
-  DuckDB supplies the full observation count before out-of-window rows
+  The selected database supplies the full observation count before out-of-window rows
   are discarded. No lifecycle data is needed for Overview.
 - Audience reads the latest selected demographic snapshot and the selected
   daily geography rows. Content Strategy and Publishing Schedule share
@@ -137,7 +137,7 @@ The interactive dashboard defaults to fail-closed production authorization.
 Cloudflare's permissions Worker must provide `X-SDA-Verified-Email` and
 `X-SDA-Allowed-Talent-Codes` on every proxied dashboard request. The Shiny
 session intersects those exact codes with `catalog.talents` before rendering the
-selector and validates the selected code again before querying DuckDB.
+selector and validates the selected code again before querying the database.
 
 The sidebar mounts the talent dropdown immediately, then the Shiny session
 replaces its loading option with only the authorized talent choices after the
@@ -153,10 +153,10 @@ queries are constrained by both `talent_code` and `video_id`. The transcript
 view reads canonical streamer subtitles and chat messages without applying the
 analytics snapshot date filter.
 
-Each new Shiny session reloads the talent catalog from DuckDB so analytics
+Each new Shiny session reloads the talent catalog from the selected database so analytics
 snapshot bounds do not remain pinned to the long-running Quarto process's
 startup state. While a session remains open, its analytics freshness status refreshes
-from DuckDB once per minute and reports the latest available daily snapshot and
+from that database once per minute and reports the latest available daily snapshot and
 the number of tracked videos collected in that snapshot. The date selector
 filters the longitudinal `(video_id, snapshot_date)` panel. Cards and rankings
 use the latest snapshot in the selected range, lifecycle panels use every
@@ -166,7 +166,7 @@ dashboard date window.
 
 ## Company dashboards
 
-Company-level dashboards reuse the creator dashboard's unified-DuckDB snapshot
+Company-level dashboards reuse the creator dashboard's snapshot
 semantics. `data/company.R` selects the latest available snapshot inside the
 requested window separately for each selected talent, ensuring that cumulative
 video metrics are never summed across daily snapshots. `metrics/company.R`
@@ -203,9 +203,69 @@ uses the session's assignments across companies. Source `load.R` as usual.
 - `adapters/portfolio.R` builds trends, rankings and animated scatter traces.
 - `ui/portfolio_pages.R` binds the five pages to shared session reactives.
 
+## PostgreSQL client reads
+
+The creator, community, company, individual video and portfolio Quarto
+services can run with `SDA_DASHBOARD_BACKEND=postgres`. DuckDB remains
+the default until the serving host is switched. Explicit creator and
+community overrides (`SDA_CREATOR_SNAPSHOTS`, `SDA_COMMUNITY_ACTIVITY`)
+take precedence. Remove obsolete overrides when deploying all five.
+Admin dashboards and standalone reports keep their separate workflows.
+
+The ingestion repository owns migrations 006 through 008. After file and
+viewer publication, the analytical DuckDB refresh runs, then
+`sda-publish-dashboard.service` copies title results, current classification
+status, active mappings and changed full-track sentences into PostgreSQL.
+Check that unit for stale labels or cleaned subtitles. The latest audience,
+performance, revenue and raw text come from the committed PostgreSQL tables.
+The PostgreSQL path never resolves a DuckDB file. Existing access checks
+must run before any client-selected query.
+
+1. On the analytics host run `bash bin/linux/setup/activate_dashboard.sh`
+   from the Talent Repo as the operator. It verifies reader access before
+   adding the nightly post-step. Keep the printed previous release path.
+2. Deploy the matching dashboard sources and RPostgres to the Shiny host.
+   The reader uses the local PostgreSQL Unix socket by default. For a
+   private forwarded Unix socket, set `SDA_DASHBOARD_PG_SOCKET` to its
+   directory and `SDA_DASHBOARD_SOCKET_OWNER` to the local process owner.
+   Restrict the directory to the service identity. Verify the host key and
+   the peer mapping on the analytics host. Never expose the writer or a
+   public database port. The reader verifies the database, login and
+   read-only setting and fails on connection errors.
+3. Run `TZ=UTC Rscript --vanilla r_scripts/tests/check_postgres_dashboard.R`
+   as the serving identity with the service environment. This blocks any
+   attempt to use the embedded reader. Then set the backend on the target
+   service and restart it. Verify an authorized account, a denied selection,
+   a deferred tab and a transcript before rolling out the remaining services.
+4. For rollback, restore the previous service settings and restart that
+   service. Preserve the database and publication history. DuckDB mode
+   needs the original shared mount.
+
+### Catalog comparison
+
+Run this in R from the repository root when both sources cover the same
+collection window. Each catalog helper closes its own connection.
+
+```r
+source("r_scripts/lib/dashboard/load.R")
+pg <- dash_data_postgres_catalog()
+duck <- dashboard_unified_talent_catalog()
+stopifnot(!anyDuplicated(pg$talent_code), !anyDuplicated(duck$talent_code))
+stopifnot(setequal(pg$talent_code, duck$talent_code))
+pg <- pg[match(duck$talent_code, pg$talent_code), ]
+rownames(pg) <- NULL
+stopifnot(isTRUE(all.equal(pg, duck)))
+```
+
+Both readers use `dash_data_talent_catalog()` in `data/sources.R` for active
+talents, publication and snapshot dates, and latest video coverage. The
+catalog is internal. Keep the existing session permission intersection and
+selection checks before exposing data. Verify the remaining tab queries
+and derived tables before switching any dashboard.
+
 ## DuckDB access during subtitle backfill
 
-The dashboard data loaders use `dashboard_connect_reader()` in
+In DuckDB mode, the dashboard data loaders use `dashboard_connect_reader()` in
 `r_scripts/lib/duckdb/db_connect.R` and disconnect on exit. Independent readers
 can share the file. A direct writer excludes other processes until it closes.
 Only opening a reader retries lock conflicts, after 100, 200 and 400 ms.

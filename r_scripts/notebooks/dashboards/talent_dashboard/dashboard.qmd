@@ -135,8 +135,9 @@ library(shiny)
 shiny::addResourcePath("sda-loading", here::here("r_scripts", "notebooks", "dashboards", "assets"))
 source(here::here("r_scripts", "lib", "dashboard", "load.R"))
 
-dashboard_database_path <- dashboard_resolve_database_path()
-dashboard_startup_talents <- dashboard_unified_talent_catalog(dashboard_database_path)
+dashboard_backend <- dashboard_client_backend("SDA_CREATOR_SNAPSHOTS")
+dashboard_database_path <- dashboard_client_database(dashboard_backend)
+dashboard_startup_talents <- dash_data_creator_catalog(dashboard_database_path, dashboard_backend)
 
 dashboard_global_min_date <- min(
   dashboard_startup_talents$earliest_analytics_snapshot_date,
@@ -485,8 +486,8 @@ cat(
 #| include: false
 
 # Refresh catalog metadata for every new Shiny session. The setup context is
-# process-wide and can remain alive across multiple daily DuckDB ingestions.
-dashboard_talents <- dashboard_unified_talent_catalog(dashboard_database_path)
+# process-wide and can remain alive across multiple daily ingestions.
+dashboard_talents <- dash_data_creator_catalog(dashboard_database_path, dashboard_backend)
 
 dashboard_session_access <- dashboard_access_context(
   session$request,
@@ -506,7 +507,7 @@ dashboard_allowed_talent_choices <- dashboard_authorized_talent_choices(
 dashboard_live_talents <- reactive({
   invalidateLater(60 * 1000, session)
   tryCatch(
-    dashboard_unified_talent_catalog(dashboard_database_path),
+    dash_data_creator_catalog(dashboard_database_path, dashboard_backend),
     error = function(e) dashboard_talents
   )
 })
@@ -667,7 +668,7 @@ dashboard_data_reactive <- eventReactive(
     end_date <- dashboard_optional_input_date(input$snapshot_dates, 2)
 
     withProgress(message = "Loading video analytics", {
-      dashboard_creator_overview(dashboard_database_path, input$talent, start_date, end_date)
+      dashboard_creator_overview(dashboard_database_path, input$talent, start_date, end_date, dashboard_backend)
     })
   },
   ignoreNULL = FALSE
@@ -688,7 +689,7 @@ dashboard_filter_summary_reactive <- reactive({
     ),
     value = c(
       dashboard_talent_label(data),
-      "Unified DuckDB",
+      if (inherits(dashboard_database_path, "dashboard_postgres")) "PostgreSQL" else "Unified DuckDB",
       if (is.null(start_date)) "All available" else as.character(start_date),
       if (is.null(end_date)) "All available" else as.character(end_date)
     )

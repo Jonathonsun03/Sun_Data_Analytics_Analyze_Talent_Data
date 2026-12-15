@@ -20,21 +20,34 @@ dashboard_snapshot_files <- function(con, talent_code, scope, start_date, end_da
         params <- c(params, list(end))
       }
       # One date across the eligible joined rows, independently per source.
-      if (latest) {
+      if (latest && inherits(con, "PqConnection")) {
+        order_by <- if (identical(order_by, demographic_order)) {
+          'ORDER BY "Video ID", "Viewer Age", "Viewer Gender"'
+        } else {
+          'ORDER BY "Video ID"'
+        }
+        query <- paste(
+          "WITH eligible AS (", query, ") SELECT * FROM eligible",
+          "WHERE date = (SELECT MAX(date) FROM eligible)"
+        )
+      } else if (latest) {
         query <- paste(query, "QUALIFY snapshot_date = MAX(snapshot_date) OVER ()")
       }
     }
-    DBI::dbGetQuery(con, paste(query, order_by), params = params)
+    if (inherits(con, "PqConnection")) {
+      order_by <- gsub('("Video ID"|[agdm]\\.video_id)', '\\1 COLLATE "C"', order_by)
+    }
+    lakehouse_bound_query(con, paste(query, order_by), params = params)
   }
 
   demographic_order <- "ORDER BY d.snapshot_date, d.video_id, d.viewer_age, d.viewer_gender"
   if (scope == "audience") {
-    use_mart <- dashboard_mart_current(con, talent_code, "geography")
+    use_mart <- !inherits(con, "PqConnection") && dashboard_mart_current(con, talent_code, "geography")
     return(list(
       video_demographics = read(dashboard_demographics_sql(), demographic_order, latest = TRUE),
       video_geography = if (use_mart) dashboard_mart_geography(read) else read(
         paste(
-          'SELECT g.snapshot_date AS date, g.country AS Country, g.estimated_views AS "Est Views (calc)"',
+          'SELECT g.snapshot_date AS date, g.country AS "Country", g.estimated_views AS "Est Views (calc)"',
           "FROM clean.video_geography AS g",
           "JOIN catalog.channels AS c USING (channel_id, talent_code)",
           "WHERE g.talent_code = ?"
@@ -44,7 +57,9 @@ dashboard_snapshot_files <- function(con, talent_code, scope, start_date, end_da
     ))
   }
   if (scope == "lifecycle") {
-    if (dashboard_mart_current(con, talent_code, "lifecycle")) return(dashboard_mart_lifecycle(read))
+    if (!inherits(con, "PqConnection") && dashboard_mart_current(con, talent_code, "lifecycle")) {
+      return(dashboard_mart_lifecycle(read))
+    }
     return(dashboard_lifecycle_files(con, talent_code, start, end))
   }
   files <- list(
@@ -69,13 +84,13 @@ dashboard_analytics_sql <- function() {
     "  a.snapshot_date AS date,",
     "  v.content_type AS \"Content Type\",",
     "  a.views,",
-    "  a.estimated_minutes_watched AS estimatedMinutesWatched,",
-    "  a.average_view_duration AS averageViewDuration,",
-    "  a.average_view_percentage AS averageViewPercentage,",
-    "  a.subscribers_gained AS subscribersGained,",
-    "  a.subscribers_lost AS subscribersLost,",
-    "  v.duration_seconds AS DurationSeconds,",
-    "  v.duration_iso AS DurationISO",
+    "  a.estimated_minutes_watched AS \"estimatedMinutesWatched\",",
+    "  a.average_view_duration AS \"averageViewDuration\",",
+    "  a.average_view_percentage AS \"averageViewPercentage\",",
+    "  a.subscribers_gained AS \"subscribersGained\",",
+    "  a.subscribers_lost AS \"subscribersLost\",",
+    "  v.duration_seconds AS \"DurationSeconds\",",
+    "  v.duration_iso AS \"DurationISO\"",
     "FROM clean.video_analytics_snapshots AS a",
     "JOIN catalog.videos AS v USING (video_id, channel_id, talent_code)",
     "JOIN catalog.channels AS c USING (channel_id, talent_code)",
@@ -95,9 +110,9 @@ dashboard_monetary_sql <- function() {
     "  v.content_type AS \"Content Type\",",
     "  m.views_monetary_check,",
     "  m.estimated_revenue AS \"Estimated Revenue\",",
-    "  m.cpm AS CPM,",
-    "  v.duration_seconds AS DurationSeconds,",
-    "  v.duration_iso AS DurationISO",
+    "  m.cpm AS \"CPM\",",
+    "  v.duration_seconds AS \"DurationSeconds\",",
+    "  v.duration_iso AS \"DurationISO\"",
     "FROM clean.video_monetary_snapshots AS m",
     "JOIN catalog.videos AS v USING (video_id, channel_id, talent_code)",
     "JOIN catalog.channels AS c USING (channel_id, talent_code)",
@@ -128,10 +143,10 @@ dashboard_geography_sql <- function() {
     "  g.channel_id AS \"Channel ID\",",
     "  c.channel_name AS \"Channel Name\",",
     "  g.snapshot_date AS date,",
-    "  g.country AS Country,",
+    "  g.country AS \"Country\",",
     "  g.viewer_percentage AS \"Viewer Percentage\",",
     "  g.estimated_views AS \"Est Views (calc)\",",
-    "  g.estimated_minutes_watched AS estimatedMinutesWatched",
+    "  g.estimated_minutes_watched AS \"estimatedMinutesWatched\"",
     "FROM clean.video_geography AS g",
     "JOIN catalog.channels AS c USING (channel_id, talent_code)",
     "WHERE g.talent_code = ?"
@@ -154,13 +169,13 @@ dashboard_lifecycle_files <- function(con, talent_code, start, end) {
   read <- function(query, money = FALSE) {
     params <- list(talent_code, start, end)
     if (money) params <- c(params, list(talent_code))
-    DBI::dbGetQuery(
+    lakehouse_bound_query(
       con,
       paste(
         bounds, 'SELECT s.*, b.observation_count FROM', query, 'AS s',
         'JOIN bounds AS b USING ("Video ID") CROSS JOIN limits',
         "WHERE s.date BETWEEN lo AND hi OR s.date IN (first_day, last_day, prior_day)",
-        'ORDER BY s.date, s."Video ID"'
+        'ORDER BY s.date, s."Video ID"', if (inherits(con, "PqConnection")) 'COLLATE "C"' else ""
       ),
       params = params
     )

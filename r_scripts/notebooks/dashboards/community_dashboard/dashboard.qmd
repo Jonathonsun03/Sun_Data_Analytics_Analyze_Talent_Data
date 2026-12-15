@@ -44,8 +44,9 @@ community_plotly_assets <- Filter(
   community_plotly_assets
 )
 
-community_database_path <- dashboard_resolve_database_path()
-community_startup_talents <- dashboard_community_talent_catalog(community_database_path)
+community_backend <- dashboard_client_backend("SDA_COMMUNITY_ACTIVITY")
+community_database_path <- dashboard_client_database(community_backend)
+community_startup_talents <- dashboard_community_talent_catalog(community_database_path, community_backend)
 community_available_dates <- community_startup_talents %>%
   dplyr::filter(
     !is.na(.data$earliest_chat_date),
@@ -288,7 +289,7 @@ community_section(
 
 # Reload the catalog for each session so permissions are intersected with the
 # current active-talent catalog rather than process-startup state.
-community_talents <- dashboard_community_talent_catalog(community_database_path)
+community_talents <- dashboard_community_talent_catalog(community_database_path, community_backend)
 community_session_access <- dashboard_access_context(
   session$request,
   community_talents$talent_code
@@ -423,6 +424,7 @@ community_data_reactive <- reactive({
     incProgress(0.15, detail = "Loading authorized chat activity")
     data <- dashboard_load_community_data(
       database_path = community_database_path,
+      backend = community_backend,
       talent_code = scope$talent_code,
       start_date = scope$start_date,
       end_date = scope$end_date,

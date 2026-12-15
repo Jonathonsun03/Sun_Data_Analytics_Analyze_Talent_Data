@@ -160,3 +160,32 @@ creator_analytics_dashboard_<talent_slug>.html
 
 Use `--output-dir` when you need to render to a local review directory instead
 of the talent delivery folder.
+
+## PostgreSQL cutover on the creator host
+
+The production creator service runs in CT 105 under jonathon. Follow the
+[analytics socket setup](../analytics/README.md#postgresql-dashboard-clients)
+on CT 104 first. The deployment patch must include the five client QMD
+entrypoints, shared data loaders, connection and query helpers and
+`r_scripts/tests/check_postgres_dashboard.R`. Verify the patch against the
+serving checkout before installation. Preserve any host-specific edits.
+
+Run the reviewed `activate_creator_postgres.sh` as root on CT 105 with
+`SDA_DASHBOARD_PG_SOCKET` set to the shared private directory. Pass a client
+patch path and its independently verified SHA-256. For a staged copy of
+the installer verify its checksum in a private root-owned location first.
+The installer checks the service identity, checkout, socket and port.
+Set `SDA_DRIVER_SHA256` to the verified digest of the adjacent
+`driver.tar.gz` (DBI and RPostgres for Debian 13 x86_64, R 4.5.0).
+The installer extracts both as jonathon into a separate service library,
+installs libpq5 if absent and saves the previous rendered HTML before restart.
+An existing service library can also be used without a bundle. It tests the reader, applies
+the patch as jonathon and runs the read checks before restarting the creator
+service. Other services keep their existing settings. If the service fails
+its local HTTP check, the installer attempts to revert that patch and the
+new drop-in. Verify the authorized dashboard in a browser separately.
+
+To revert a successful switch, rename only the creator service's
+`90-postgresql.conf` drop-in to a non-conf suffix, reload systemd, and
+restart `sun-data-talent-dashboard.service`. DuckDB must remain available
+for rollback. Remove the shared socket only after all consumers have reverted.

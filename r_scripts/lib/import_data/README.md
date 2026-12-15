@@ -95,3 +95,8 @@ connection and an optional exact `talent_code`; neither writes data.
 Do not add a separate loader per codebook. New codebooks are resolved through
 the metadata in `qualitative.codebooks`, and their generated wide views are
 consumed by the same `load_qualitative_transcripts_wide()` function.
+
+The activity, live-video and per-talent viewer profile readers also accept
+a PostgreSQL reader via the dashboard loader. The shared
+`lakehouse_bound_query()` in `duckdb/db_connect.R` adapts parameter markers.
+The community loader reads classifications and normalized tags on the same connection. PostgreSQL requires dashboard migration 008 and a successful dashboard publication.

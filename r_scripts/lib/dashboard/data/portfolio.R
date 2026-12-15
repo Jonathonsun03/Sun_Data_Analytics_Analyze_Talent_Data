@@ -1,4 +1,4 @@
-# Aggregate video snapshots in DuckDB before returning talent histories to Shiny.
+# Aggregate video snapshots in the database before returning talent histories to Shiny.
 
 dash_data_portfolio_history <- function(
   database_path,
@@ -21,7 +21,7 @@ dash_data_portfolio_history <- function(
   }
 
   con <- dashboard_connect_reader(dashboard_resolve_database_path(database_path))
-  on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  on.exit(DBI::dbDisconnect(con), add = TRUE)
 
   placeholders <- paste(rep("?", length(talent_codes)), collapse = ", ")
   params <- c(as.list(talent_codes), as.list(as.Date(dates)))
@@ -31,15 +31,15 @@ dash_data_portfolio_history <- function(
   }
 
   if (content_only) {
-    rows <- DBI::dbGetQuery(
-      con, dash_data_portfolio_content_sql(placeholders, content_sql), params = params
+    rows <- lakehouse_bound_query(
+      con, dash_data_portfolio_content_sql(placeholders, content_sql, inherits(con, "PqConnection")), params = params
     )
     if (nrow(rows)) rows <- dashboard_company_parse_classifications(rows)
     return(rows)
   }
 
-  history <- DBI::dbGetQuery(con, dash_data_portfolio_sql(placeholders, content_sql), params = params)
-  releases <- DBI::dbGetQuery(
+  history <- lakehouse_bound_query(con, dash_data_portfolio_sql(placeholders, content_sql), params = params)
+  releases <- lakehouse_bound_query(
     con,
     paste(
       "SELECT v.talent_code, CAST(v.published_at AS DATE) AS published",
@@ -58,21 +58,21 @@ dash_data_portfolio_history <- function(
 dash_data_portfolio_sql <- function(placeholders, content_sql) {
   paste(
     "SELECT a.talent_code, a.snapshot_date,",
-    "  CAST(COUNT(DISTINCT a.video_id) AS DOUBLE) AS video_count,",
-    "  SUM(CAST(a.views AS DOUBLE)) AS views,",
-    "  CAST(COUNT(a.views) AS DOUBLE) AS measured,",
+    "  CAST(COUNT(DISTINCT a.video_id) AS DOUBLE PRECISION) AS video_count,",
+    "  SUM(CAST(a.views AS DOUBLE PRECISION)) AS views,",
+    "  CAST(COUNT(a.views) AS DOUBLE PRECISION) AS measured,",
     "  SUM(m.estimated_revenue) AS revenue,",
     "  1000 * SUM(m.estimated_revenue) FILTER (WHERE a.views IS NOT NULL)",
     "    / NULLIF(SUM(a.views) FILTER (WHERE m.estimated_revenue IS NOT NULL), 0) AS rpm,",
-    "  SUM(a.average_view_duration * CAST(a.views AS DOUBLE)) FILTER (WHERE a.views > 0)",
+    "  SUM(a.average_view_duration * CAST(a.views AS DOUBLE PRECISION)) FILTER (WHERE a.views > 0)",
     "    / NULLIF(SUM(a.views) FILTER (WHERE a.average_view_duration IS NOT NULL AND a.views > 0), 0)",
     "    AS duration,",
-    "  AVG(a.views) AS mean_views, MEDIAN(a.views) AS median_views,",
-    "  SUM(CAST(a.estimated_minutes_watched AS DOUBLE)) / 60 AS watch_hours,",
-    "  SUM(CAST(a.subscribers_gained AS DOUBLE)) AS subscribers_gained,",
-    "  SUM(CAST(a.subscribers_gained AS DOUBLE) - a.subscribers_lost) AS net_subscribers,",
-    "  SUM(a.average_view_percentage * CAST(a.views AS DOUBLE)) FILTER (WHERE a.views > 0)",
-    "    / NULLIF(SUM(CAST(a.views AS DOUBLE)) FILTER (",
+    "  AVG(a.views) AS mean_views, PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY a.views) AS median_views,",
+    "  SUM(CAST(a.estimated_minutes_watched AS DOUBLE PRECISION)) / 60 AS watch_hours,",
+    "  SUM(CAST(a.subscribers_gained AS DOUBLE PRECISION)) AS subscribers_gained,",
+    "  SUM(CAST(a.subscribers_gained AS DOUBLE PRECISION) - a.subscribers_lost) AS net_subscribers,",
+    "  SUM(a.average_view_percentage * CAST(a.views AS DOUBLE PRECISION)) FILTER (WHERE a.views > 0)",
+    "    / NULLIF(SUM(CAST(a.views AS DOUBLE PRECISION)) FILTER (",
     "        WHERE a.average_view_percentage IS NOT NULL AND a.views > 0), 0)",
     "    AS average_view_percentage",
     "FROM clean.video_analytics_snapshots AS a",
@@ -88,30 +88,32 @@ dash_data_portfolio_sql <- function(placeholders, content_sql) {
   )
 }
 
-dash_data_portfolio_content_sql <- function(placeholders, content_sql) {
+dash_data_portfolio_content_sql <- function(placeholders, content_sql, postgres = FALSE) {
+  weekday <- if (postgres) "to_char(v.published_at, 'FMDay')" else "strftime(v.published_at, '%A')"
   paste(
-    "WITH latest AS (",
+    "WITH eligible AS (",
     " SELECT a.talent_code, a.channel_id, a.video_id, a.views, a.average_view_percentage,",
-    "   v.content_type, strftime(v.published_at, '%A') AS weekday",
+    "   v.content_type,", weekday, "AS weekday, a.snapshot_date,",
+    "   MAX(a.snapshot_date) OVER (PARTITION BY a.talent_code) AS latest_day",
     " FROM clean.video_analytics_snapshots a",
     " JOIN catalog.videos v USING (talent_code, channel_id, video_id)",
     " JOIN catalog.talents t ON t.talent_code = a.talent_code AND t.active",
     paste0(" WHERE a.talent_code IN (", placeholders, ")"),
     " AND a.snapshot_date BETWEEN ? AND ?", content_sql,
-    " QUALIFY a.snapshot_date = MAX(a.snapshot_date) OVER (PARTITION BY a.talent_code)",
+    " ), latest AS (SELECT * FROM eligible WHERE snapshot_date = latest_day",
     "), classified AS (",
     " SELECT l.*, r.classification_json,",
     "   CASE WHEN r.collaborative_energy THEN 'Collaboration'",
-    "        WHEN NOT r.collaborative_energy THEN 'Solo' END AS collaboration",
+    "        WHEN NOT r.collaborative_energy THEN 'Solo' END AS collaboration,",
+    " ROW_NUMBER() OVER (PARTITION BY l.talent_code, l.video_id",
+    "   ORDER BY r.created_at DESC NULLS LAST, r.confidence DESC NULLS LAST) AS rn",
     " FROM latest l LEFT JOIN classification.title_classification_results r",
     " USING (talent_code, channel_id, video_id)",
-    " QUALIFY ROW_NUMBER() OVER (PARTITION BY l.talent_code, l.video_id",
-    "   ORDER BY r.created_at DESC NULLS LAST, r.confidence DESC NULLS LAST) = 1",
     ") SELECT talent_code, video_id, content_type, weekday, classification_json, collaboration,",
-    " CAST(COUNT(*) AS DOUBLE) AS videos, SUM(CAST(views AS DOUBLE)) AS views,",
-    " CAST(COUNT(views) AS DOUBLE) AS measured,",
-    " SUM(average_view_percentage * CAST(views AS DOUBLE)) AS weighted,",
-    " CAST(SUM(views) FILTER (WHERE average_view_percentage IS NOT NULL) AS DOUBLE) AS weight",
-    " FROM classified GROUP BY ALL"
+    " CAST(COUNT(*) AS DOUBLE PRECISION) AS videos, SUM(CAST(views AS DOUBLE PRECISION)) AS views,",
+    " CAST(COUNT(views) AS DOUBLE PRECISION) AS measured,",
+    " SUM(average_view_percentage * CAST(views AS DOUBLE PRECISION)) AS weighted,",
+    " CAST(SUM(views) FILTER (WHERE average_view_percentage IS NOT NULL) AS DOUBLE PRECISION) AS weight",
+    " FROM classified WHERE rn = 1 GROUP BY talent_code, video_id, content_type, weekday, classification_json, collaboration"
   )
 }
