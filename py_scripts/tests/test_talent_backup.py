@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from py_scripts.lib import backup_status, talent_backup
+from py_scripts.lib import backup_status, postgres_backup, talent_backup
 
 
 class BackupTests(unittest.TestCase):
@@ -17,6 +17,16 @@ class BackupTests(unittest.TestCase):
 
     def test_busy_worker(self):
         with patch("subprocess.check_output", return_value="activating"):
+            with self.assertRaisesRegex(RuntimeError, "Deferred"):
+                talent_backup.require_idle()
+
+    def test_failed_unit_must_be_stopped(self):
+        state = "ActiveState=failed\nMainPID=0\nControlPID=0\nTasksCurrent="
+        with patch("subprocess.check_output", side_effect=[
+            "failed", state + "[not set]", "inactive", "inactive", "inactive",
+        ]):
+            talent_backup.require_idle()
+        with patch("subprocess.check_output", side_effect=["failed", state + "1"]):
             with self.assertRaisesRegex(RuntimeError, "Deferred"):
                 talent_backup.require_idle()
 
@@ -40,6 +50,32 @@ class BackupTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "WAL"):
                 talent_backup.capture(db, target)
             self.assertFalse(target.exists())
+
+    @patch.object(postgres_backup, "verify_postgres")
+    def test_postgres_full_restore_scope(self, verify):
+        with tempfile.TemporaryDirectory() as tmp:
+            processed = Path(tmp).resolve()
+            manifest = processed / "evidence.json"
+            manifest.write_text('{"catalog.videos": {}}')
+            postgres_backup.verify_full_postgres(processed, json.loads(manifest.read_text()))
+            verify.assert_not_called()
+
+            def capture(directory):
+                (directory / postgres_backup.ARCHIVE).touch()
+                (directory / postgres_backup.COUNTS).write_text("{}")
+
+            with patch.object(postgres_backup, "capture_postgres", capture), patch(
+                "shutil.disk_usage", return_value=Mock(free=50 * 2**30)
+            ):
+                with postgres_backup.full_snapshot_postgres(processed, manifest):
+                    evidence = json.loads(manifest.read_text())
+                    directory = processed / evidence["postgres_directory"]
+                    postgres_backup.verify_full_postgres(processed, evidence)
+                    verify.assert_called_once_with(directory)
+                    self.assertEqual(evidence, {"catalog.videos": {}})
+            self.assertFalse(directory.exists())
+            with self.assertRaisesRegex(RuntimeError, "Missing"):
+                postgres_backup.verify_full_postgres(processed, json.loads(manifest.read_text()))
 
     def test_failed_attempt_preserves_success(self):
         with tempfile.TemporaryDirectory() as directory:

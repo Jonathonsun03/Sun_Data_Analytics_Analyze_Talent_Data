@@ -40,6 +40,7 @@ def verify_restore(destination):
 
     from py_scripts.lib.lakehouse_connection import connect_lakehouse
     from py_scripts.lib.utils.paths import default_talent_root
+    from py_scripts.lib.postgres_backup import verify_full_postgres
 
     root = default_talent_root().resolve(strict=True)
     restored = destination / root.relative_to("/")
@@ -50,6 +51,7 @@ def verify_restore(destination):
         raise RuntimeError("Expected one lakehouse evidence file")
     manifest = manifests[0]
     expected = json.loads(manifest.read_text())
+    verify_full_postgres(restored.parent / "Processed", expected)
     db = manifest.with_name("talent_lakehouse.duckdb")
     with connect_lakehouse(db, read_only=True) as connection:
         actual = evidence(connection)

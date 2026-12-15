@@ -1,5 +1,6 @@
 """Daily and manual encrypted backup. Never open a production database for writing."""
 
+from contextlib import nullcontext
 import fcntl
 import json
 import os
@@ -12,6 +13,7 @@ import time
 from py_scripts.lib import backup_status
 from py_scripts.lib.backup_evidence import evidence
 from py_scripts.lib.lakehouse_connection import connect_lakehouse
+from py_scripts.lib.postgres_backup import check_postgres, full_snapshot_postgres
 from py_scripts.lib.utils.paths import REPO_ROOT, default_talent_root, unified_database_path
 
 MOUNT = Path("/mnt/staging")
@@ -57,6 +59,17 @@ def require_idle(*, before_lakehouse=False):
                 ["systemctl", *scope, "show", "-p", "ActiveState", "--value", unit],
                 text=True,
             ).strip()
+            if status == "failed":
+                details = subprocess.check_output(
+                    ["systemctl", *scope, "show", "-p",
+                     "ActiveState,MainPID,ControlPID,TasksCurrent", unit], text=True,
+                )
+                state = dict(line.split("=", 1) for line in details.splitlines())
+                if (state.get("ActiveState") == "failed"
+                        and state.get("MainPID") == state.get("ControlPID") == "0"
+                        and state.get("TasksCurrent") in {"0", "[not set]"}):
+                    print(f"Warning: {unit} failed and stopped. Check its journal.", flush=True)
+                    continue
             if status != "inactive":
                 raise RuntimeError(f"Deferred: {unit} is {status}. Retry in a quiet window.")
 
@@ -111,7 +124,7 @@ def repository():
         raise RuntimeError("Unexpected Restic repository")
 
 
-def run(*, lakehouse_only=False):
+def run(*, lakehouse_only=False, postgres_check=False):
     os.umask(0o077)
     folder = require_destination(MOUNT)
     root = default_talent_root().resolve(strict=True)
@@ -138,6 +151,10 @@ def run(*, lakehouse_only=False):
             raise RuntimeError("Destination changed")
         if shutil.disk_usage(".").free < 35 * 2**30 or shutil.disk_usage(tmp).free < 12 * 2**30:
             raise RuntimeError("Insufficient free space")
+        if postgres_check:
+            repository()
+            check_postgres(root.parent / "Processed", restic)
+            return
         if shutil.disk_usage(primary_tmp).free < db.stat().st_size + 2**30:
             raise RuntimeError("Insufficient temporary space for the lakehouse")
         if not lakehouse_only:
@@ -151,16 +168,26 @@ def run(*, lakehouse_only=False):
             base = Path(primary_tmp if path == db else tmp)
             capture(path, base / path.relative_to(root.parent), primary=path == db)
         require_idle()
-        print("Uploading encrypted snapshot. Keep this terminal open.", flush=True)
-        exclusions = [f"--exclude={src}/**/*.duckdb" for src in sources]
-        tag = "lakehouse" if lakehouse_only else "talent"
-        restic("backup", "--group-by", "host,tags", "--tag", tag, *exclusions,
-               "--exclude=*.duckdb.wal*",
-               "--exclude=*.duckdb.tmp", "--exclude=.write.lock",
-               "--exclude=authorization_urls.log", "--exclude=talent-backup.json", *sources, tmp, primary_tmp)
+        manifest = (Path(primary_tmp) / db.relative_to(root.parent)).with_suffix(".evidence.json")
+        postgres = nullcontext() if lakehouse_only else full_snapshot_postgres(
+            root.parent / "Processed", manifest,
+        )
+        with postgres:
+            require_idle()
+            _upload(sources, tmp, primary_tmp, lakehouse_only)
         print("Checking repository metadata...", flush=True)
         restic("check")
         if not lakehouse_only:
             backup_status.finish(restic, enabled=(STATE / "verified-full").is_file())
             (STATE / "SUCCESS").touch()
         print("Backup complete. Isolated restore validation still pending.")
+
+
+def _upload(sources, tmp, primary_tmp, lakehouse_only):
+    print("Uploading encrypted snapshot. Keep this terminal open.", flush=True)
+    exclusions = [f"--exclude={src}/**/*.duckdb" for src in sources]
+    tag = "lakehouse" if lakehouse_only else "talent"
+    restic("backup", "--group-by", "host,tags", "--tag", tag, *exclusions,
+           "--exclude=*.duckdb.wal*",
+           "--exclude=*.duckdb.tmp", "--exclude=.write.lock",
+           "--exclude=authorization_urls.log", "--exclude=talent-backup.json", *sources, tmp, primary_tmp)

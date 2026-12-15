@@ -479,6 +479,45 @@ Restic prunes unreferenced data and rechecks the repository. The separate
 lakehouse tag is outside this expiration policy. Encryption does not prevent
 a writer with share access from deleting the repository.
 
+A failed worker with zero main and control PIDs and zero or unset task
+count triggers a warning. Inspect the worker journal separately. Active
+workers, DuckDB lock conflicts and WAL files still defer the backup.
+
+### PostgreSQL recovery check
+
+From the analysis repository, run
+`.venv/bin/python -Bu -m py_scripts.run.backup_talent --postgres-check`
+in a quiet window. This manual mode shares the backup lock, destination
+checks and encrypted repository. It leaves the nightly full snapshot,
+dashboard status and retention policy alone. The separate `postgres-check`
+tag is outside automatic expiration. Record the snapshot ID from the log.
+
+`lib/postgres_backup.py` uses PostgreSQL 17 local tools and the peer reader.
+The custom dump and application table counts use one exported snapshot.
+Restic restores that exact snapshot with verification. A short-lived server
+on a private Unix socket restores schema, indexes and data and compares
+all table counts. Allow 40 GiB free in the configured DataLake's Processed
+directory for private temporary files. The temporary server and copies are
+removed on normal exit. Inspect interrupted runs before retrying.
+
+The restore check skips ownership and grants. Recovery on a replacement
+host also requires the Talent Repo PostgreSQL role and peer setup, storage
+configuration and a permissions check. Never restore over the live cluster.
+The daily full backup calls the same PostgreSQL capture before upload.
+It stages `talent_lakehouse.dump` and `postgres-counts.json` in a private
+`Processed/pg-backup-<random>/` directory on the DataLake. Keep at least
+15 GiB free there. The directory is included by the existing Processed
+source and removed locally after upload. A capture failure aborts the full
+job before upload and retention. The daily job does not start a restore
+server. DuckDB and PostgreSQL have independent capture times.
+
+The full restore verifier reads `postgres_directory` from the DuckDB
+evidence file and requires both PostgreSQL files at the recorded location.
+It runs the isolated database check before comparing DuckDB and raw data.
+Use a trusted snapshot and a private local restore destination with room
+for the full restore plus the uncompressed database and indexes. A legacy
+snapshot without that field reports that PostgreSQL was outside its scope.
+
 ### Foreground backup and recovery
 
 Append `--lakehouse-only` for a standalone unified DuckDB snapshot tagged
