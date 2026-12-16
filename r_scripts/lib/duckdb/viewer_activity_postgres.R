@@ -1,3 +1,12 @@
+viewer_pg_stage_values <- function(rows) {
+  # RPostgres stores integer64 bits in doubles. DuckDB's appender can
+  # interpret those bits as tiny floats. Cast decimal text into BIGINT
+  # after creating the typed destination to preserve every integer.
+  counts <- vapply(rows, inherits, logical(1), what = "integer64")
+  rows[counts] <- lapply(rows[counts], as.character)
+  rows
+}
+
 # A private DuckDB computes the existing four relations from one PostgreSQL snapshot.
 viewer_pg_check_pauses <- function(paused) {
   if (!setequal(paused, talent_paused_codes())) {
@@ -16,6 +25,7 @@ viewer_pg_stage <- function(pg, duck, target, query, paused) {
     if (!DBI::dbExistsTable(duck, id)) DBI::dbCreateTable(duck, id, rows)
     if (!nrow(rows)) break
     viewer_pg_check_pauses(paused)
+    rows <- viewer_pg_stage_values(rows)
     DBI::dbAppendTable(duck, id, rows)
   }
   DBI::dbExecute(pg, "CLOSE viewer_input")

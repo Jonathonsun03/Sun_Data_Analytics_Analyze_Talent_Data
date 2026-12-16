@@ -8,6 +8,19 @@ suppressPackageStartupMessages({
 source(file.path("r_scripts", "lib", "duckdb", "viewer_activity_schema.R"))
 source(file.path("r_scripts", "lib", "duckdb", "viewer_activity_publish.R"))
 
+source(file.path("r_scripts", "lib", "duckdb", "viewer_activity_postgres.R"))
+
+local({
+  stage <- DBI::dbConnect(duckdb::duckdb())
+  on.exit(DBI::dbDisconnect(stage, shutdown = TRUE))
+  DBI::dbExecute(stage, "CREATE TABLE frozen (id INTEGER, n BIGINT)")
+  expected <- c("1", "402", "9007199254740993", NA_character_)
+  batch <- data.frame(id = seq_along(expected), n = bit64::as.integer64(expected))
+  DBI::dbAppendTable(stage, "frozen", viewer_pg_stage_values(batch))
+  actual <- DBI::dbGetQuery(stage, "SELECT n::VARCHAR AS n FROM frozen ORDER BY id")
+  stopifnot(identical(actual$n, expected))
+})
+
 assert_true <- function(value, message) {
   if (!isTRUE(value)) stop(message, call. = FALSE)
 }

@@ -156,7 +156,11 @@ Processed. It calls the maintained DuckDB calculation with the existing
 company mapping. On the first publication the worker needs read-only
 access to the configured DuckDB for frozen activity and profiles of
 paused talents and their run records. Later batches reuse frozen rows
-from PostgreSQL. Changed pause controls abort the batch.
+from PostgreSQL. The writer returns BIGINT counts as integer64. Staging
+passes them as decimal strings into typed DuckDB columns to prevent
+bit reinterpretation and zero denominators. Validate repeat publications
+with the writer rollback check since the preview reader returns numeric counts.
+Changed pause controls abort the batch.
 `viewer_activity_output.R` owns the writer connection, array conversion,
 COPY and count checks. The transaction advisory lock serializes publishers.
 Preview and rollback both require space for the calculation. Rollback also
