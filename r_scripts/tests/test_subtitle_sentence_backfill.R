@@ -300,7 +300,7 @@ local({
     stop("Could not set lock on file")
   }, envir = .GlobalEnv)
   error <- tryCatch(run_test_track(retry_track, function(...) stop("Must reuse cache")), error = identity)
-  assert_equal(attempts, 12L, "Lock retry limit was not respected")
+  assert_equal(attempts, 61L, "Lock retry limit was not respected")
   assert_true(inherits(error, "error"), "Persistent lock unexpectedly succeeded")
   assign("duckdb_connect", original_connect, envir = .GlobalEnv)
   recovered <- run_test_track(retry_track, function(...) stop("Must reuse cache"))

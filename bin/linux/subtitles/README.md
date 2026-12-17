@@ -59,9 +59,24 @@ PostgreSQL dashboard publication. Its OnSuccess starts
 `sda-subtitle-handoff.service`. Before 13:00 America/New_York this waits
 for the user oneshot to finish, then starts the protected PostgreSQL
 dashboard publisher again. A successful manual nightly retry also triggers
-the handoff. A failed nightly run leaves the GPU idle. A failed backfill
-defers completed tracks to the next regular publication. Monitor the handoff
-separately from nightly success.
+the handoff. A failed nightly run leaves the GPU idle.
+
+After a finalized batch with both published and failed tracks, the runner
+returns 10. The scheduled user unit accepts 10 so the system handoff can
+run the protected dashboard publisher. Manual runs still return 10.
+The batch remains failed in `ops.pipeline_runs`, individual failures remain
+in `ops.subtitle_backfill_attempts`, and the dashboard control reports partial
+completion. Check the publisher journal separately for a committed transaction.
+All-failed batches and fatal errors still block publication. Stop handling
+is unchanged. A direct user-service start alone does not run the publisher.
+
+Upgrade the worker template with the installer above. Verify
+`systemctl --user show sun-data-subtitle-backfill.service -p SuccessExitStatus`
+includes 10. Until the template is installed, mixed results still defer
+publication. Test locally with
+`Rscript --vanilla r_scripts/tests/test_subtitle_backfill_runner_controls.R`.
+The synthetic batch checks two commits, a failed middle video and a retry
+that selects only the failed video.
 
 The runner wakes the inference host for eligible work, manages CT 106 and
 stops admitting videos at 13:00 Eastern. The current video can finish.
@@ -153,7 +168,7 @@ and deterministic source/block keys. Writes replace that file atomically. Files
 remain after publication for recovery; DuckDB remains the authoritative store.
 
 No DuckDB reads or writes occur inside the per-video inference loop. The final
-save retries database lock conflicts up to 12 times with a fixed five-second
+save allows up to 61 connection attempts for lock conflicts with a five-second
 sleep, using the existing helper. Other errors fail immediately. If retries are
 exhausted, keep the checkpoint file and rerun the same command: successful model
 calls are reused. Source changes prevent stale publication. The existing run-log

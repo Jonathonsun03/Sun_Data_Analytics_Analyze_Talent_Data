@@ -25,7 +25,13 @@ for file in "$handoff" "$drop"; do
   fi
 done
 if ! cmp -s "$units/$worker" "$user_dir/$worker"; then
-  sed 's/STOP_AT_1PM_ET/STOP_AT_NOON_ET/' "$units/$worker" | cmp - "$user_dir/$worker"
+  # Accept only the two previous worker templates during an upgrade.
+  previous_worker() {
+    sed '/^# A finalized mixed batch/d; /^SuccessExitStatus=10$/d' "$units/$worker"
+  }
+  if ! previous_worker | cmp -s - "$user_dir/$worker"; then
+    previous_worker | sed 's/STOP_AT_1PM_ET/STOP_AT_NOON_ET/' | cmp - "$user_dir/$worker"
+  fi
 fi
 echo "Verified nightly chain and subtitle units."
 if [[ ${1:-} == --check ]]; then exit 0; fi

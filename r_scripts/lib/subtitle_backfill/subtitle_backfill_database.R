@@ -130,6 +130,14 @@ finish_subtitle_backfill_attempt <- function(
   invisible(TRUE)
 }
 
+# Only a finalized mixed batch can request publication despite failed attempts.
+subtitle_backfill_exit_status <- function(published, failed, stopped) {
+  if (failed == 0L) return(0L)
+  if (published == 0L || stopped) return(1L)
+  message("Partial subtitle batch. Committed tracks are ready for dashboard publication.")
+  10L
+}
+
 finish_subtitle_backfill_run <- function(
     db_path,
     pipeline_run_id,

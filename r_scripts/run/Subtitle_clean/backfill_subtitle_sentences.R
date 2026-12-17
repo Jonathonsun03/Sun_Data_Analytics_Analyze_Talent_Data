@@ -399,7 +399,7 @@ run_finished <- TRUE
 message("")
 message("Subtitle sentence backfill finished: ", summary_text)
 # Return through the lifecycle scope before exiting, so its on.exit cleanup runs.
-if (failed_tracks > 0L) 1L else 0L
+subtitle_backfill_exit_status(successful_tracks, failed_tracks, stopped_by_request)
 
 })
 }

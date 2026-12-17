@@ -75,6 +75,11 @@ skips processing for the day. The service uses the `America/New_York` time zone
 year-round and leaves systemd's start timeout unlimited so publication can finish.
 The dashboard stop control remains available throughout the run.
 
+The runner returns 10 for a finalized mixed batch with committed tracks and
+failed attempts. The [scheduled handoff](../../../bin/linux/subtitles/README.md)
+accepts this code for PostgreSQL publication. The run remains marked failed
+in DuckDB so operators can review the affected videos.
+
 The service sets `SUBTITLE_BACKFILL_TWO_GPU=true`. Manual runs use the serial
 path by default. Use the standard wrapper for both modes to apply the run lock
 and dashboard stop control.

@@ -26,6 +26,10 @@ local({
   root <- tempfile("subtitle-resume-")
   dir.create(root)
   on.exit({ unlink(root, recursive = TRUE); subtitle_backfill_start_budget(0) })
+  file.create(file.path(root, "run.lock"))
+  writeLines(c("test-token", "exit_status=10"), file.path(root, "last.result"))
+  status <- subtitle_backfill_control_status(file.path(root, "active"), file.path(root, "stop.request"))
+  stopifnot(!status$active, grepl("Some tracks failed", status$message, fixed = TRUE))
   path <- file.path(root, "speaker.rds")
   sentences <- data.frame(
     text = c("A", "B", "C", "D"),

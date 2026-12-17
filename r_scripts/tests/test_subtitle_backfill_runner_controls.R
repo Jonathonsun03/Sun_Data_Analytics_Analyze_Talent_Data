@@ -296,4 +296,56 @@ local({
   )
 })
 
+local({
+  withr::local_envvar(c(
+    TALENT_DATALAKE_ROOT = test_root, TALENT_LOAD_REPO_ENV = "false",
+    SUBTITLE_BACKFILL_DRY_RUN = "false", SUBTITLE_SPEAKER_TURNS_ENABLED = "false"
+  ))
+  ids <- c("e-new", "f-new", "g-new")
+  con <- DBI::dbConnect(duckdb::duckdb(), dbdir = db_path)
+  DBI::dbAppendTable(
+    con, DBI::Id(schema = "text", table = "subtitle_units"),
+    dplyr::bind_rows(lapply(ids[-1], make_raw_track))
+  )
+  DBI::dbDisconnect(con, shutdown = TRUE)
+  runner <- new.env()
+  code <- parse("r_scripts/run/Subtitle_clean/backfill_subtitle_sentences.R")
+  eval(code[seq_len(length(code) - 2L)], runner)
+  runner$ensure_inference_machine <- function(...) NULL
+  runner$subtitle_backfill_gpu_enabled <- function(...) TRUE
+  runner$subtitle_backfill_gpu_worker <- function(...) {
+    list(
+      submit = function(...) NULL, healthy = function() TRUE, close = function() NULL,
+      take = function(index, track) {
+        id <- track$video_id[[1]]
+        if (id == "f-new") stop("Synthetic track failure")
+        save_subtitle_backfill_checkpoints(
+          make_complete_checkpoint(make_raw_track(id)),
+          subtitle_backfill_checkpoint_path(db_path, id)
+        )
+        list(requested_blocks = 0L, reused_blocks = 1L)
+      }
+    )
+  }
+  stopifnot(
+    runner$run_backfill() == 10L,
+    "SuccessExitStatus=10" %in% readLines("config/systemd/sun-data-subtitle-backfill.service"),
+    subtitle_backfill_exit_status(1L, 1L, TRUE) == 1L
+  )
+  # Only the failed video should be selected on retry.
+  stopifnot(runner$run_backfill() == 1L)
+  con <- DBI::dbConnect(duckdb::duckdb(), dbdir = db_path, read_only = TRUE)
+  on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  attempts <- DBI::dbGetQuery(con, paste(
+    "SELECT a.video_id, a.status, r.status AS batch_status FROM ops.subtitle_backfill_attempts a",
+    "JOIN ops.pipeline_runs r ON r.pipeline_run_id = a.batch_pipeline_run_id",
+    "WHERE a.video_id IN ('e-new', 'f-new', 'g-new') ORDER BY r.started_at, a.candidate_position"
+  ))
+  stopifnot(
+    identical(attempts$video_id, c(ids, "f-new")),
+    identical(attempts$status, c("published", "failed", "published", "failed")),
+    all(attempts$batch_status == "failed")
+  )
+})
+
 cat("subtitle backfill runner control tests passed\n")

@@ -5,6 +5,8 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
+# A finalized mixed batch still needs the handoff's PostgreSQL publication.
+SuccessExitStatus=10
 WorkingDirectory=%h/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data
 Environment=RENV_CONFIG_AUTOLOADER_ENABLED=FALSE
 Environment=INFERENCE_MANAGE_CONTAINER=true

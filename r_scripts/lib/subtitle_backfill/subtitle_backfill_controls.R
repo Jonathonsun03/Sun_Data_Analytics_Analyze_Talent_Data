@@ -126,14 +126,15 @@ subtitle_backfill_control_status <- function(active_path, stop_path) {
   }
   requested <- active && subtitle_backfill_stop_requested(stop_path)
   result_path <- file.path(directory, "last.result")
-  exit_failed <- file.exists(result_path) &&
-    !"exit_status=0" %in% readLines(result_path, warn = FALSE)
+  result <- if (file.exists(result_path)) readLines(result_path, warn = FALSE)
   list(active = active, requested = requested, controllable = TRUE,
        message = if (requested) {
          "Stop requested; waiting for the transcript runner to exit safely."
        } else if (active) {
          "Transcript backfill is running."
-       } else if (exit_failed) {
+       } else if ("exit_status=10" %in% result) {
+         "Some tracks failed. Completed tracks were saved in DuckDB. Check dashboard publication separately."
+       } else if (!is.null(result) && !"exit_status=0" %in% result) {
          "Transcript run exited with an error. Saved checkpoints remain available for the next scheduled run."
        } else if (file.exists(result_path)) {
          "Transcript run stopped. Saved checkpoints are available for the next scheduled run."
