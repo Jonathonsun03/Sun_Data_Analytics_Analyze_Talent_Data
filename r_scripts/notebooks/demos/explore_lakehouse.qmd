@@ -1,0 +1,314 @@
+---
+title: "Explore the talent lakehouse in R"
+subtitle: "Find a table, pull a sample and follow one video over time"
+format:
+  html:
+    toc: true
+    code-copy: true
+    embed-resources: true
+execute:
+  echo: true
+  message: false
+  cache: false
+---
+
+Run the chunks in order. Start with **demo** to experiment on JohnnySuncakes.
+For your own R script, copy the setup and the query you want. Each query gives
+you an ordinary data frame and closes its connection before you start exploring.
+
+For a no-SQL starting point, private study recipes and a searchable function
+index, see the [R data access manual](r_data_access_manual.html) or open
+`r_data_access_manual.qmd` in this folder.
+
+## Choose your data
+
+Change `use_live` to `TRUE` only for an authorized private session on the
+analytics machine. Keep it `FALSE` for a shareable demonstration. A rendered
+HTML file contains the results, including rows hidden by table pagination.
+
+```{r}
+#| label: setup
+use_live <- FALSE
+
+source(here::here("r_scripts", "lib", "utils", "repo_env.R"))
+source(here::here("r_scripts", "lib", "utils", "datalake_root.r"))
+source(here::here("r_scripts", "lib", "duckdb", "db_connect.R"))
+
+load_repo_env()
+pilot <- Sys.getenv("SDA_QUACK_PILOT_DB")
+service <- nzchar(pilot)
+if (service && use_live) stop("The isolated pilot cannot open live data.")
+
+if (service) {
+  source(here::here("r_scripts", "lib", "duckdb", "quack_client.R"))
+  db_path <- pilot
+  mode <- "Quack pilot · synthetic · approved queries only"
+} else if (use_live) {
+  db_path <- talent_lakehouse_db_path()
+  mode <- "Live lakehouse · embedded reader · private results"
+} else {
+  source(here::here("r_scripts", "lib", "ENA_prep", "shared", "ena_precoding_paths.R"))
+  db_path <- file.path(
+    ena_precoding_processed_root(get_datalake_root()),
+    "Dashboard_demo", "JohnnySuncakes_demo.duckdb"
+  )
+  mode <- "JohnnySuncakes · synthetic · embedded reader"
+}
+if (!file.exists(db_path)) stop("Selected database is missing. Check the DataLake mount.")
+print(mode)
+```
+
+The shared reader opens an existing file read-only in embedded mode. In a
+pilot child process it connects to the owner using the supplied reader
+credential. The pilot is experimental. It cannot run arbitrary SQL or
+switch to a direct file connection on failure. Never paste tokens here.
+
+## Pull your first result
+
+`dashboard_connect_reader()` is the project's read-only entrypoint. The
+function below scopes the connection to one query. Even a failed query
+triggers cleanup. Rerun a chunk to see newly committed values.
+
+```{r}
+#| label: first-query
+read_rows <- function(sql, params = NULL) {
+  con <- dashboard_connect_reader(db_path)
+  on.exit(DBI::dbDisconnect(con, shutdown = TRUE))
+  DBI::dbGetQuery(con, sql, params = params)
+}
+
+video_count <- read_rows("SELECT count(*) FROM catalog.videos")
+video_count
+```
+
+`catalog` is the schema, a group of related objects. `videos` is the table.
+The count covers the entire selected catalog. Check the next result for
+the talent codes you can use to narrow a query.
+
+```{r}
+#| label: choose-talent
+talents <- read_rows(paste(
+  "SELECT talent_code, talent_name, legacy_talent_id",
+  "FROM catalog.talents WHERE active ORDER BY talent_code"
+))
+if (!nrow(talents)) stop("No active talents in this catalog.")
+knitr::kable(talents[c("talent_code", "talent_name")])
+```
+
+## What data is available?
+
+Start with the question you want to answer. The inventory below shows which
+objects actually exist in the selected database. The demo contains only a
+subset of the live lakehouse.
+
+| Question | Where to start | What to look for |
+|---|---|---|
+| Which videos belong to a creator? | `catalog.videos` | Talent, channel, video, title and publication time |
+| How did a video perform over time? | `clean.video_analytics_snapshots` | A video's metrics at a snapshot date |
+| What audience or earnings data exists? | `clean.video_demographics`, `clean.video_geography`, `clean.video_monetary_snapshots` | Breakdowns and monetary observations |
+| How were titles categorized? | `classification.title_classification_results` | Classification results that may span multiple runs |
+| What did viewers or creators say? | `text.chat_messages`, `text.subtitle_units`, `text.subtitle_sentence_units` | Chat, subtitle units and reconstructed sentences |
+| What was coded for a study? | `qualitative.transcripts`, `qualitative.codebooks`, `qualitative.coding` | Study membership, code definitions and coding results |
+| Where did a record come from? | `ops.source_files`, `ops.pipeline_runs` | Source and processing history |
+
+### Search tables and views
+
+A table stores rows. A view is a saved query. This reads column metadata
+without downloading the contents of each dataset. In the restricted pilot,
+catalog browsing is skipped and the next example uses approved dashboard SQL.
+
+```{r}
+#| label: inventory
+if (!service) {
+  fields <- read_rows("
+    SELECT table_schema AS schema_name, table_name, ordinal_position,
+           column_name, data_type
+    FROM information_schema.columns
+    WHERE table_catalog = current_database()
+      AND table_schema NOT IN ('information_schema', 'pg_catalog')
+    ORDER BY table_schema, table_name, ordinal_position
+  ")
+  datasets <- read_rows("
+    SELECT table_schema AS schema_name, table_name, table_type
+    FROM information_schema.tables
+    WHERE table_catalog = current_database()
+      AND table_schema NOT IN ('information_schema', 'pg_catalog')
+    ORDER BY table_schema, table_name
+  ")
+  DT::datatable(datasets, rownames = FALSE, options = list(pageLength = 10))
+}
+```
+
+### Find a column
+
+Try searching for `video_id`, `views` or `snapshot_date` in the table.
+Use the schema and table names together when writing a query.
+
+```{r}
+#| label: dictionary
+if (!service) {
+  DT::datatable(fields, rownames = FALSE, options = list(pageLength = 10))
+}
+```
+
+## Follow one video over time
+
+Choose an exact code from `talents`. The default is the first active talent.
+The embedded example selects the video with the most distinct observation
+dates. The `?` passes your selection as a value, so you can change it without
+rewriting the SQL. Use the three shared keys to join snapshots to titles.
+
+```{r}
+#| label: video-history
+talent_code <- talents$talent_code[[1]]
+
+if (!service) {
+  history <- read_rows("
+    WITH chosen AS (
+      SELECT talent_code, channel_id, video_id
+      FROM clean.video_analytics_snapshots
+      WHERE talent_code = ?
+      GROUP BY talent_code, channel_id, video_id
+      ORDER BY count(DISTINCT snapshot_date) DESC, channel_id, video_id
+      LIMIT 1
+    )
+    SELECT a.snapshot_date, a.video_id, v.title, a.views
+    FROM clean.video_analytics_snapshots AS a
+    JOIN chosen USING (talent_code, channel_id, video_id)
+    JOIN catalog.videos AS v USING (talent_code, channel_id, video_id)
+    ORDER BY a.snapshot_date DESC
+    LIMIT 30
+  ", params = list(talent_code))
+} else {
+  # Only the small synthetic pilot uses the approved full-history query.
+  source(here::here("r_scripts", "lib", "dashboard", "data", "snapshot_queries.R"))
+  sql <- paste(dashboard_analytics_sql(), "ORDER BY a.snapshot_date, a.video_id")
+  demo <- read_rows(sql, params = list(talent_code))
+  history <- demo |>
+    dplyr::group_by(`Channel ID`, `Video ID`) |>
+    dplyr::mutate(days = dplyr::n_distinct(date)) |>
+    dplyr::ungroup() |>
+    dplyr::arrange(dplyr::desc(days), `Channel ID`, `Video ID`, dplyr::desc(date)) |>
+    dplyr::filter(`Channel ID` == dplyr::first(`Channel ID`), `Video ID` == dplyr::first(`Video ID`)) |>
+    dplyr::transmute(snapshot_date = date, video_id = `Video ID`, title = Title, views) |>
+    head(30)
+}
+if (!nrow(history)) stop("No joined snapshots. Choose another active talent.")
+knitr::kable(head(history, 5))
+```
+
+### Compare snapshots from the last seven calendar days
+
+This works in both modes using the rows already in R. Count observed days
+so a gap in collection is visible. The median describes the recorded totals.
+It does not measure views gained during the week.
+
+```{r}
+#| label: recent-summary
+last_day <- max(as.Date(history$snapshot_date))
+week <- dplyr::filter(history, as.Date(snapshot_date) >= last_day - 6L)
+dplyr::summarise(
+  week,
+  observed_days = dplyr::n_distinct(snapshot_date),
+  median_recorded_views = median(views, na.rm = TRUE)
+)
+```
+
+### Try a new SQL question on the rows in R
+
+Which days in the last week had recorded views at or above the mean? This works
+even in the restricted demo. A temporary, in-memory DuckDB connection sees
+the data frame you register. It never opens the lakehouse or sends your
+new SQL to the owner. Use trusted SQL only, as local code runs with your
+machine permissions. Rerun the history and summary chunks for fresh data.
+
+```{r}
+#| label: local-week
+at_or_above_mean <- function(rows) {
+  con <- DBI::dbConnect(duckdb::duckdb(), dbdir = ":memory:")
+  on.exit(DBI::dbDisconnect(con, shutdown = TRUE))
+  duckdb::duckdb_register(con, "observations", rows)
+  DBI::dbGetQuery(con, "
+    SELECT snapshot_date, views, avg(views) OVER () AS weekly_mean
+    FROM observations
+    QUALIFY views >= weekly_mean
+    ORDER BY snapshot_date
+  ")
+}
+high_days <- at_or_above_mean(week)
+stopifnot(nrow(high_days) == sum(week$views >= mean(week$views, na.rm = TRUE), na.rm = TRUE))
+knitr::kable(high_days)
+```
+
+### Experiment in R
+
+The connection is already closed. `history` holds up to 30 observations.
+Try changing `days_to_show` to 7 and rerunning only this chunk. The chart
+shows recorded view counts at each snapshot. Adding them together could
+count the same views many times.
+
+```{r}
+#| label: plot-views
+#| fig-width: 9
+#| fig-height: 4
+days_to_show <- 30L
+recent <- head(history, days_to_show)
+ggplot2::ggplot(recent, ggplot2::aes(snapshot_date, views)) +
+  ggplot2::geom_line(colour = "#126B70", linewidth = 1) +
+  ggplot2::geom_point(colour = "#126B70", size = 2) +
+  ggplot2::scale_y_continuous(labels = scales::label_comma()) +
+  ggplot2::labs(
+    title = "Views by snapshot date",
+    subtitle = paste(talent_code, recent$video_id[[1]], sep = "  /  "),
+    x = NULL, y = "Recorded views"
+  ) +
+  ggplot2::theme_minimal(base_size = 12)
+```
+
+## Find published qualitative studies
+
+In the live catalog, `dataset_id` identifies a selection of transcript
+units. A codebook defines the codes applied to those units. These are
+different concepts from a SQL table. The next chunk lists study sizes
+and codebooks without printing any transcript text.
+
+```{r}
+#| label: studies
+if (use_live && all(c("transcripts", "codebooks") %in%
+                    datasets$table_name[datasets$schema_name == "qualitative"])) {
+  studies <- read_rows("
+    SELECT dataset_id, count(*) AS units, count(DISTINCT video_id) AS videos
+    FROM qualitative.transcripts GROUP BY dataset_id ORDER BY dataset_id
+  ")
+  codebooks <- read_rows("
+    SELECT DISTINCT codebook_id, codebook_name, codebook_version
+    FROM qualitative.codebooks ORDER BY codebook_id, codebook_version
+  ")
+  print(studies)
+  print(codebooks)
+}
+```
+
+For coded analysis, use the project loader with a matching study and
+codebook. Run this example manually after substituting your own IDs in a
+private live session.
+
+```{r}
+#| eval: false
+stopifnot(use_live, !service)
+source(here::here("r_scripts", "lib", "import_data", "qualitative_transcripts.R"))
+coded <- load_qualitative_transcripts_wide(
+  codebook_id = "YOUR_CODEBOOK_ID",
+  dataset_id = "YOUR_DATASET_ID",
+  video_ids = "YOUR_VIDEO_ID",
+  db_path = db_path
+)
+```
+
+## If a query fails
+
+- **File lock** — An embedded writer may be active. Retry after publication.
+- **Authorization failed** — The pilot permits specific queries. Use the
+  standalone synthetic demo for free-form SQL experiments.
+- **Missing table** — Check the selected mode and exact schema in the inventory.
+  The synthetic fixture does not contain private transcripts or study results.

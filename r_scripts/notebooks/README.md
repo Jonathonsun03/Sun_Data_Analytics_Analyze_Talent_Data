@@ -5,6 +5,24 @@ notebook sources.
 
 ## Layout
 
+- [R data access manual](demos/r_data_access_manual.qmd)
+  - Start here for a no-SQL video history, query examples and a searchable
+    function index. Live-data recipes are manual only. Render both demos in
+    the same configured Processed/Talent_Data/Dashboard_demo folder so the
+    standalone HTML guides link to each other. The same-day example checks
+    the joined row count against daily coverage before summarizing views.
+    The calendar join exposes dates with no observations.
+- `demos/explore_lakehouse.qmd`
+  - Run the chunks in order to discover tables and columns, select a talent,
+    and plot a video history. The default uses synthetic JohnnySuncakes data.
+    Set `use_live` only in a private session. A pilot child uses the approved
+    reader queries and skips unrestricted metadata browsing. Keep rendered
+    results in the configured DataLake. Compare the seven-day summary across
+    embedded and restricted runs using the same fixture. The local SQL
+    example registers only the selected week in memory. It checks the
+    result against R and sends no custom SQL to the owner. For the current
+    demo expect seven observations at or above the mean, all tied at 24,163.
+
 - `dashboards/`
   - interactive and published dashboard notebooks
   - `dashboards/branding.html` places the dashboard title and logo together at

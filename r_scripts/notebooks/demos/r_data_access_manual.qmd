@@ -1,0 +1,629 @@
+---
+title: "Pulling talent data in R"
+subtitle: "A field guide to the Sun Data Analytics lakehouse"
+format:
+  html:
+    toc: true
+    toc-depth: 2
+    number-sections: true
+    code-copy: true
+    embed-resources: true
+    theme: cosmo
+execute:
+  echo: true
+  message: false
+  cache: false
+---
+
+**Start with [one video](#quick-start)** if you want a data frame now.
+Use the [function finder](#finder) when you know the question but need
+the function name. Open [Explore the lakehouse](explore_lakehouse.html)
+for a searchable table and column browser. Both source notebooks live in
+`r_scripts/notebooks/demos/`.
+
+| I want to… | Start here | What I'll get |
+|---|---|---|
+| Find a talent and its available dates | [Catalog](#quick-start) | One row per active talent |
+| Compare videos or follow one over time | [Video history](#quick-start) | Video list or dated observations |
+| Pull only certain rows or columns | [Custom reads](#sql) | A data frame with my chosen columns |
+| Reproduce a dashboard | [Creator and audience](#dashboard) | A list containing related data frames |
+| Read chat or subtitles | [Transcripts](#transcripts) | Time-ordered dialogue or individual source units |
+| Analyze viewer participation | [Viewer activity](#viewers) | Viewer–video records and profiles |
+| Study title topics or tags | [Classifications](#titles) | Per-video contributions to classifications |
+| Use published qualitative codes | [Studies](#studies) | One column per code and transcript context |
+| Locate an original file | [File readers](#files) | Paths or imported CSV data |
+
+## Get one video without writing SQL {#quick-start}
+
+Open the analysis repository as your R project. Run these chunks from the
+top in a fresh session. The rendered examples use JohnnySuncakes. The
+sections marked **private** are examples to run manually after selecting
+your own data. Rendering this manual never switches to live data.
+
+### Load the project
+
+`here::here()` starts at the repository root. The dashboard loader brings
+in the project's R packages, database helpers and viewer functions.
+Use the project's existing R environment. The full demo also uses
+`DBI`, `duckdb`, `knitr` and `DT`.
+
+```{r}
+#| label: setup
+source(here::here("r_scripts", "lib", "dashboard", "load.R"))
+load_repo_env()
+if (nzchar(Sys.getenv("SDA_QUACK_PILOT_DB"))) {
+  stop("Use explore_lakehouse.qmd for the restricted Quack pilot.")
+}
+source(here::here("r_scripts", "lib", "ENA_prep", "shared", "ena_precoding_paths.R"))
+db_path <- file.path(
+  ena_precoding_processed_root(get_datalake_root()),
+  "Dashboard_demo", "JohnnySuncakes_demo.duckdb"
+)
+stopifnot(file.exists(db_path))
+```
+
+### Pick a talent and a video
+
+`talent_code` identifies a creator. `video_id` identifies a video.
+The catalog gives you the **actual date coverage** before you pick a window.
+A publication date describes the video. A snapshot date tells you when an
+observation was recorded.
+
+```{r}
+#| label: select-video
+talents <- dashboard_unified_talent_catalog(db_path)
+knitr::kable(talents[c("talent_code", "talent_name", "latest_analytics_snapshot_date")])
+
+talent_code <- "DEMO_JOHNNY"
+videos <- dashboard_individual_video_catalog(db_path, talent_code)
+videos <- dplyr::arrange(videos, dplyr::desc(snapshot_count), video_id)
+stopifnot(nrow(videos) > 0, videos$snapshot_count[[1]] > 0)
+video_id <- videos$video_id[[1]]
+knitr::kable(head(videos[c("video_id", "title", "snapshot_count", "latest_views")], 3))
+```
+
+### Pull the history and work locally
+
+```{r}
+#| label: history
+history <- dashboard_load_individual_video_history(db_path, talent_code, video_id)
+names(history)
+knitr::kable(tail(history[c("snapshot_date", "views", "estimated_minutes_watched")], 5))
+```
+
+You now have `history` in your R session. The function has already
+disconnected. In RStudio try `View(history)`, `str(history)` or
+`summary(history$views)`. Rerun the loader to refresh it.
+
+```{r}
+#| label: change
+changes <- history |>
+  dplyr::arrange(snapshot_date) |>
+  dplyr::mutate(
+    days_elapsed = as.integer(snapshot_date - dplyr::lag(snapshot_date)),
+    change_in_views = views - dplyr::lag(views)
+  )
+knitr::kable(tail(changes[c("snapshot_date", "days_elapsed", "change_in_views")], 5))
+```
+
+A difference spans the time between observations. A gap of three days
+means the change covers three days. The first change is missing because
+there is no earlier row. Never sum repeated cumulative view counts to get
+total views. A missing revenue value can mean no matching monetary snapshot.
+
+## Choose the right source {#sources}
+
+| Mode | How to select it | What it permits |
+|---|---|---|
+| Embedded demo | Run the setup above | Free-form read-only SQL on a synthetic database |
+| Embedded live | Use the private recipe below | Local read-only access with your machine account's permissions |
+| Experimental Quack reader | Use the companion notebook inside the isolated pilot | Approved queries only. Generic browsing and most recipes here are unavailable |
+
+A function being listed in this manual does not grant database access.
+The pilot attaches through the service when its settings are present.
+Do not remove those settings to get around a denied query. Keep writer
+credentials out of analysis scripts. Direct local reads do not apply
+customer dashboard permissions. Use only data you are authorized to analyze.
+
+### Private · start a live script
+
+Copy this whole block into a fresh R script in the repository. The first
+call returns the catalog so you can choose an exact code with coverage.
+The second block continues the example after you replace the placeholder.
+
+```{r}
+#| eval: false
+source(here::here("r_scripts", "lib", "dashboard", "load.R"))
+load_repo_env()
+stopifnot(!nzchar(Sys.getenv("SDA_QUACK_PILOT_DB")))
+db_path <- talent_lakehouse_db_path()
+stopifnot(file.exists(db_path))
+talents <- dashboard_unified_talent_catalog(db_path)
+print(talents[c("talent_code", "talent_name", "latest_analytics_snapshot_date")])
+```
+
+```{r}
+#| eval: false
+talent_code <- "REPLACE_WITH_EXACT_CODE"
+selected <- talents[talents$talent_code == talent_code, ]
+stopifnot(nrow(selected) == 1L, !is.na(selected$latest_analytics_snapshot_date))
+end_date <- selected$latest_analytics_snapshot_date[[1]]
+start_date <- end_date - 29L
+videos <- dashboard_individual_video_catalog(db_path, talent_code)
+candidates <- subset(videos, snapshot_count > 0)
+stopifnot(nrow(candidates) > 0L)
+video_id <- candidates$video_id[[1]]
+history <- dashboard_load_individual_video_history(db_path, talent_code, video_id)
+```
+
+`get_datalake_root()` resolves the talent folder from local configuration.
+`talent_lakehouse_db_path()` resolves the authoritative DuckDB within it.
+The active checkout's ignored `.env` supplies the path. Never hard-code the
+mount or print the environment. Keep live results private, including hidden
+rows in HTML widgets. Save derived outputs in the configured Processed tree.
+
+## Write your own read-only query {#sql}
+
+### One connection per pull
+
+Use a loader directly when it takes `database_path` or `db_path`. When it
+takes `con`, open the connection in a function and register cleanup at once.
+These two small wrappers are defined **in this manual**. Copy them after
+either setup above. The callback must return materialized data before closing.
+
+```{r}
+#| label: wrappers
+with_reader <- function(fn, ...) {
+  con <- dashboard_connect_reader(db_path)
+  on.exit(DBI::dbDisconnect(con, shutdown = TRUE))
+  fn(con, ...)
+}
+
+read_rows <- function(sql, params = NULL) {
+  with_reader(DBI::dbGetQuery, statement = sql, params = params)
+}
+```
+
+Use `dashboard_connect_reader(db_path)` for analysis. The lower-level
+`duckdb_connect()` defaults to writable access and a different database
+when no path is supplied. Avoid calling it without explicit arguments.
+
+### Find tables, views and columns
+
+```{r}
+#| label: metadata
+inventory <- read_rows("
+  SELECT table_schema, table_name, table_type
+  FROM information_schema.tables
+  WHERE table_catalog = current_database()
+    AND table_schema NOT IN ('pg_catalog', 'information_schema')
+  ORDER BY table_schema, table_name
+")
+knitr::kable(inventory)
+
+columns <- read_rows("
+  SELECT column_name, data_type
+  FROM information_schema.columns
+  WHERE table_catalog = current_database()
+    AND table_schema = ? AND table_name = ?
+  ORDER BY ordinal_position
+", params = list("clean", "video_analytics_snapshots"))
+knitr::kable(columns)
+```
+
+The schema is the part before the dot. A view runs a saved query.
+An empty table can still appear in this inventory. To find a specific
+field across tables, filter `information_schema.columns` by `column_name`.
+
+### Bind a code and a date range
+
+Use one `?` per value and supply values in the same order. Identifiers
+such as table names are different. Use reviewed table names from the
+catalog, never untrusted pasted SQL.
+
+```{r}
+#| label: coverage
+end_date <- talents$latest_analytics_snapshot_date[match(talent_code, talents$talent_code)]
+start_date <- end_date - 29L
+coverage <- read_rows("
+  SELECT snapshot_date, count(DISTINCT video_id) AS observed_videos
+  FROM clean.video_analytics_snapshots
+  WHERE talent_code = ? AND snapshot_date BETWEEN ? AND ?
+  GROUP BY snapshot_date
+  ORDER BY snapshot_date DESC
+", params = list(talent_code, start_date, end_date))
+knitr::kable(head(coverage, 5))
+```
+
+`BETWEEN` includes both endpoints. Subtracting 29 gives 30 calendar days.
+A day with no rows is absent from this summary. That does not prove zero views.
+
+### Join safely
+
+Use `talent_code`, `channel_id` and `video_id` to join a snapshot to the
+video catalog. Include `snapshot_date` when joining two dated metric tables.
+Aggregate chat, tag and geography rows to the intended unit first or you
+can multiply the same view count across many rows.
+
+```{r}
+#| label: latest-per-video
+latest <- read_rows("
+  SELECT v.video_id, v.title, a.snapshot_date, a.views
+  FROM clean.video_analytics_snapshots a
+  JOIN catalog.videos v USING (talent_code, channel_id, video_id)
+  WHERE a.talent_code = ?
+  QUALIFY row_number() OVER (
+    PARTITION BY a.talent_code, a.channel_id, a.video_id
+    ORDER BY a.snapshot_date DESC
+  ) = 1
+  ORDER BY a.views DESC NULLS LAST, v.video_id
+  LIMIT 10
+", params = list(talent_code))
+knitr::kable(head(latest, 3))
+```
+
+This selects each video's latest observation. Some dates can differ.
+For a comparable single day, filter to one snapshot date instead. Check
+for duplicate key/date pairs before relying on the ranking if the source changes.
+
+### Compare videos on one date
+
+Bind the same talent and final date used above. The left join keeps observations
+even if a title is missing. Check the number of videos against the independent
+daily count before computing the median. Duplicate rows would give some
+videos extra weight.
+
+```{r}
+#| label: same-day
+day <- read_rows("
+  SELECT a.channel_id, a.video_id, v.title, a.views
+  FROM clean.video_analytics_snapshots a
+  LEFT JOIN catalog.videos v USING (talent_code, channel_id, video_id)
+  WHERE a.talent_code = ? AND a.snapshot_date = ?
+", params = list(talent_code, end_date))
+expected <- coverage$observed_videos[coverage$snapshot_date == end_date]
+stopifnot(length(expected) == 1L, nrow(day) == expected, !anyDuplicated(day$video_id))
+summary(day$views)
+```
+
+### Check for missing collection days
+
+Join the daily counts to a complete calendar in R. A missing count means
+there was no observation for that date. Try a different start date in the
+coverage chunk and rerun from there. This calculation uses no new database
+queries. The companion explorer also shows how to run new SQL locally on
+an approved result in the restricted demo.
+
+```{r}
+#| label: calendar
+calendar <- data.frame(snapshot_date = seq(start_date, end_date, by = "day"))
+daily <- dplyr::left_join(calendar, coverage, by = "snapshot_date")
+stopifnot(nrow(daily) == nrow(calendar))
+subset(daily, is.na(observed_videos))
+summary(daily$observed_videos)
+```
+
+## Reproduce the creator dashboard {#dashboard}
+
+```{r}
+#| label: dashboard
+overview <- dashboard_creator_overview(db_path, talent_code, start_date, end_date)
+audience <- dashboard_creator_audience(overview)
+performance <- dashboard_creator_lifecycle(overview)
+names(overview$source_data)
+head(audience$audience_geography, 3)
+head(performance$lifecycle$video_summary, 3)
+```
+
+Use `dashboard_creator_content(overview)` for the prepared content results.
+The follow-up functions reuse the selection in `overview`. Rebuild it after
+changing the talent or dates. Each read can see a newer commit.
+
+For input frames before dashboard preparation, choose a scope explicitly.
+
+```{r}
+#| label: scopes
+frames <- with_reader(
+  dashboard_snapshot_files, talent_code = talent_code,
+  scope = "latest", start_date = start_date, end_date = end_date
+)
+names(frames)
+```
+
+| Scope | Behavior |
+|---|---|
+| `latest` | Latest eligible analytics and monetary date independently per source |
+| `audience` | Latest demographics and geography inputs, using the geography mart when current |
+| `lifecycle` | Performance history. May include baseline observations outside the range |
+| `full` | All four sources over full history. Date bounds do not limit this scope |
+
+`dashboard_load_unified_database()` accepts `latest` or `full` and adds
+title classifications. Its default is `full`. Use `scope = "latest"` and
+an exact active code when exploring. For several creators, call
+`dashboard_load_company_analytics(db_path, talent_codes, start_date, end_date)`
+with a character vector of authorized codes. Inspect `$coverage` and
+`$unavailable_talent_codes` before comparing `$analytics`.
+
+## Read chat and subtitles {#transcripts}
+
+**Private.** Run the live setup and connection wrappers first. Choose a
+video with the relevant source. A video can have analytics without chat
+or subtitles. Check the selected video's coverage before pulling text.
+
+```{r}
+#| eval: false
+chat_count <- read_rows("
+  SELECT count(*) AS messages FROM text.chat_messages
+  WHERE talent_code = ? AND video_id = ?
+", params = list(talent_code, video_id))
+
+dialogue <- dashboard_load_individual_video_transcript(db_path, talent_code, video_id)
+attr(dialogue, "subtitle_status")
+table(dialogue$source)
+```
+
+`dialogue` includes speaker, seconds, end time, dialogue, source and source
+order. The loader tries published full-track sentences first and falls back
+to raw subtitles. The subtitle status is `cleaned`, `raw` or `missing`.
+A missing subtitle track can coexist with chat. This call loads the whole
+video. For a small sample, request a slice of source units.
+
+```{r}
+#| eval: false
+source(here::here("r_scripts", "lib", "duckdb", "subtitle_sentence_publish.R"))
+units <- with_reader(
+  load_subtitle_units_for_reconstruction,
+  video_id = video_id,
+  start_sequence = 1L,
+  row_limit = 20L
+)
+sentences <- with_reader(
+  load_published_subtitle_sentences,
+  video_id = video_id,
+  source_scope = "full_track"
+)
+```
+
+`units` preserves original subtitle keys and sequence. `sentences` is
+derived text. Use `source_scope = "notebook_sample"` only for an intentionally
+published sample. These two loaders take a video ID without a talent filter.
+Check the returned talent and track when multiple languages are present.
+
+## Analyze viewer activity {#viewers}
+
+**Private.** The dashboard loader already sources `import_data/viewer_activity.R`.
+To use those four helpers without the dashboard, attach `dplyr` and source that
+file after loading the connection helpers. Data comes from the published
+`analysis` tables. Missing results can indicate a pending refresh.
+
+```{r}
+#| eval: false
+streams <- with_reader(load_available_live_videos, talent_code, start_date, end_date)
+activity <- with_reader(
+  load_viewer_video_activity,
+  talent_code = talent_code,
+  start_date = start_date,
+  end_date = end_date,
+  minimum_messages = 2L
+)
+participation <- activity |>
+  dplyr::group_by(video_id) |>
+  dplyr::summarise(
+    qualifying_chatters = dplyr::n_distinct(user_id),
+    qualifying_messages = sum(message_count),
+    .groups = "drop"
+  )
+profiles <- with_reader(load_viewer_profiles, talent_code = talent_code)
+```
+
+One activity record represents one observed viewer on one video. The
+two-message filter applies to that pair. This excludes one-message
+participants and their messages. A silent viewer cannot be counted from chat.
+`streams` uses available live videos and stream start time, with publication
+time as a fallback. `profiles` is a per-talent summary without a date argument.
+For dashboard-ready aggregates use `dashboard_load_community_data()`.
+Do not put viewer IDs, names, payments or dialogue into public reports.
+
+## Find title topics and tags {#titles}
+
+**Private.** This helper uses the current classification status, matching
+results, normalized labels and latest video performance. Inspect the audit
+before interpreting the proportions.
+
+```{r}
+#| eval: false
+labels <- with_reader(load_title_classification_contributions, talent_code = talent_code)
+names(labels$audit)
+head(labels$topics)
+head(labels$keywords)
+```
+
+`contribution_percentage` measures a video's share of views within its
+classification. A video can contribute to several tags. Adding tag totals
+across overlapping groups double-counts videos. For a dashboard's latest
+title results, inspect `overview$source_data$title_classifications` instead.
+
+## Retrieve a coded study {#studies}
+
+**Private.** Use the maintained loader for analysis. First discover which
+dataset, codebook and run actually occur together. Limit the first read to
+one video. The query counts stored coding results, including rows that may
+be excluded from the final analysis.
+
+```{r}
+#| eval: false
+source(here::here("r_scripts", "lib", "import_data", "qualitative_transcripts.R"))
+runs <- read_rows("
+  SELECT t.dataset_id, c.codebook_id, c.pipeline_run_id,
+         count(*) AS results, count(DISTINCT t.video_id) AS videos
+  FROM qualitative.transcripts t
+  JOIN qualitative.coding c USING (transcript_line_id)
+  WHERE t.talent_code = ? AND t.video_id = ?
+  GROUP BY t.dataset_id, c.codebook_id, c.pipeline_run_id
+  ORDER BY results DESC, t.dataset_id, c.codebook_id, c.pipeline_run_id
+", params = list(talent_code, video_id))
+print(runs)
+```
+
+Choose a row deliberately. If there are none, return to the catalog and
+select a coded video or remove the video filter and its bound parameter
+to discover studies across that talent.
+
+```{r}
+#| eval: false
+stopifnot(nrow(runs) > 0L)
+choice <- runs[1, ]  # Change 1 to the row you want.
+rubric <- load_qualitative_codebook(choice$codebook_id, db_path = db_path)
+coded <- load_qualitative_transcripts_wide(
+  codebook_id = choice$codebook_id,
+  dataset_id = choice$dataset_id,
+  pipeline_run_id = choice$pipeline_run_id,
+  video_ids = video_id,
+  talent_codes = talent_code,
+  response_status = "coded",
+  db_path = db_path
+)
+performance_rows <- load_qualitative_video_performance(unique(coded$video_id), db_path = db_path)
+```
+
+- `dataset_id` selects the study's transcript units. `codebook_id` selects
+  the rubric and wide view. The code columns are R logical vectors.
+- A fixed `pipeline_run_id` makes a rerun reproducible. The default
+  `"latest"` ranks runs separately for each transcript line before applying
+  the response-status filter. It can combine several runs.
+- `response_status = NULL` includes other response states. Preserve missing
+  decisions separately from `FALSE`. The coded text is the exact snapshot
+  used for coding. Keep its source keys for traceability.
+- Performance is at video level. Joining it to lines repeats each video's
+  metrics. Some loaders use temporary connection-local tables for keys.
+  Use the embedded reader for these recipes.
+
+## Locate original files and text replays {#files}
+
+**Private.** Use these when investigating a source file or an existing
+replay. Prefer the lakehouse for published analyses. File helpers read
+from local directories independently of database permissions.
+
+```{r}
+#| eval: false
+source(here::here("r_scripts", "lib", "import_data", "text_playback_streams.R"))
+folders <- list_text_playback_talents(get_datalake_root())
+print(folders[c("talent_name", "text_playback_file_count")])
+folder_name <- "REPLACE_WITH_FOLDER_NAME"
+folder <- folders$talent_path[folders$talent_name == folder_name]
+stopifnot(length(folder) == 1L)
+
+paths <- list_talent_snapshot_files(folder)
+types <- unique(vapply(paths, infer_snapshot_type_key, character(1)))
+print(types)
+```
+
+```{r}
+#| eval: false
+snapshot <- latest_talent_snapshot_path(folder, "REPLACE_WITH_SNAPSHOT_TYPE")
+one_file <- TalentFiles(list(snapshot))[[1]]
+names(one_file)
+matches <- find_text_playback_streams("REPLACE_WITH_TITLE_FRAGMENT", talent = folder_name)
+if (nrow(matches) > 0L) replay <- read_text_playback_stream(matches, row = 1L)
+```
+
+The dashboard setup loads `talent_files.R` and `load_title_classifications()`.
+`TalentFiles()` groups CSVs by input folder and snapshot type. A directory
+can read many files. Pass a list of explicit paths for a smaller pull.
+The replay finder defaults to live streams and searches title metadata from
+an export unless you pass `titles`. A folder name can differ from the
+database talent code. Leave source files unchanged.
+
+## Search the function reference {#finder}
+
+Search by purpose, function, argument or source file. This index covers
+the main analysis readers used in this workflow. It excludes publishers,
+administrative actions and internal SQL builders. Signatures come from the
+loaded R functions at render time. Arguments without defaults are required.
+Paths are relative to `r_scripts/lib/`.
+
+```{r}
+#| label: reader-index
+#| echo: false
+source(here::here("r_scripts", "lib", "import_data", "qualitative_transcripts.R"))
+source(here::here("r_scripts", "lib", "import_data", "text_playback_streams.R"))
+source(here::here("r_scripts", "lib", "duckdb", "subtitle_sentence_publish.R"))
+readers <- tibble::tribble(
+  ~file, ~name, ~result,
+  "utils/datalake_root.r", "get_datalake_root", "Configured talent data directory",
+  "duckdb/db_connect.R", "talent_lakehouse_db_path", "Unified database path",
+  "duckdb/db_connect.R", "dashboard_connect_reader", "Open read-only connection. Caller closes it",
+  "dashboard/data/sources.R", "dashboard_unified_talent_catalog", "Active talents and date coverage",
+  "dashboard/data/sources.R", "dashboard_select_unified_talent", "Match one talent on an open connection",
+  "dashboard/data/sources.R", "dashboard_load_unified_database", "Source frames, latest metrics and title classifications",
+  "dashboard/data/individual_video.R", "dashboard_individual_video_catalog", "Videos with snapshot counts and latest views",
+  "dashboard/data/individual_video.R", "dashboard_load_individual_video_history", "Dated analytics and monetary data",
+  "dashboard/data/individual_video.R", "dashboard_load_individual_video_transcript", "Chat and subtitles ordered by time",
+  "dashboard/data/snapshot_queries.R", "dashboard_snapshot_files", "Analytics, money or audience frames by scope",
+  "dashboard/data/creator_session.R", "dashboard_creator_overview", "Prepared creator metrics and selection",
+  "dashboard/data/creator_session.R", "dashboard_creator_audience", "Audience age, gender and geography",
+  "dashboard/data/creator_session.R", "dashboard_creator_lifecycle", "Video performance over time",
+  "dashboard/data/creator_session.R", "dashboard_creator_content", "Content and topic analysis",
+  "dashboard/data/company.R", "dashboard_load_company_analytics", "Multi-talent metrics, coverage and missing codes",
+  "dashboard/data/portfolio.R", "dash_data_portfolio_history", "Portfolio history or content. Requires authorized session access",
+  "dashboard/data/viewer_activity.R", "dashboard_load_community_data", "Community activity, coverage and summary",
+  "import_data/viewer_activity.R", "load_available_live_videos", "Available livestreams by stream date",
+  "import_data/viewer_activity.R", "load_viewer_video_activity", "Viewer and video pairs with message counts",
+  "import_data/viewer_activity.R", "load_viewer_profiles", "Per-talent viewer profiles",
+  "import_data/viewer_activity.R", "load_title_classification_contributions", "Topic and keyword shares with audit",
+  "duckdb/subtitle_sentence_publish.R", "load_subtitle_units_for_reconstruction", "Raw subtitle sequence and lineage",
+  "duckdb/subtitle_sentence_publish.R", "load_published_subtitle_sentences", "Reconstructed sentences by source scope",
+  "import_data/qualitative_transcripts.R", "load_qualitative_codebook", "Rubric and code column definitions",
+  "import_data/qualitative_transcripts.R", "load_qualitative_transcripts_wide", "Coded lines with logical code columns",
+  "import_data/qualitative_transcripts.R", "load_qualitative_video_performance", "Latest performance for selected video IDs",
+  "import_data/talent_files.R", "list_talent_snapshot_files", "CSV paths in talent and raw data folders",
+  "import_data/talent_files.R", "infer_snapshot_type_key", "Snapshot type for a file",
+  "import_data/talent_files.R", "latest_talent_snapshot_path", "Most recent file for a type",
+  "import_data/talent_files.R", "TalentFiles", "Imported frames by folder and type",
+  "import_data/text_playback_streams.R", "list_text_playback_talents", "Replay folders and file counts",
+  "import_data/text_playback_streams.R", "list_text_playback_streams", "Replay index with title metadata",
+  "import_data/text_playback_streams.R", "find_text_playback_streams", "Replay paths matching title fragment",
+  "import_data/text_playback_streams.R", "read_text_playback_stream", "One replay CSV",
+  "clean_data/title_classification_join.R", "load_title_classifications", "Title classification export, with optional talent filter"
+)
+readers$usage <- vapply(readers$name, function(name) {
+  fn <- get(name, mode = "function")
+  definition <- paste(deparse(args(fn), width.cutoff = 500L), collapse = " ")
+  sub(" NULL$", "", sub("^function ", name, definition))
+}, character(1))
+DT::datatable(
+  readers[c("result", "usage", "file")],
+  colnames = c("What you get", "R call and defaults", "Definition"),
+  rownames = FALSE,
+  options = list(pageLength = 10, autoWidth = FALSE)
+) |>
+  DT::formatStyle(c("usage", "file"), overflowWrap = "anywhere")
+```
+
+In the console, inspect a function's current arguments or look at the
+shape of an object without dumping all its contents.
+
+```{r}
+#| eval: false
+args(dashboard_load_individual_video_history)
+formals(load_viewer_video_activity)
+names(history)
+str(history, max.level = 1)
+```
+
+## Troubleshooting
+
+| Symptom | Check first |
+|---|---|
+| Function missing | Run the setup and the relevant section's `source()` in this session. R names are case-sensitive. |
+| File missing | Check `file.exists(db_path)` and your DataLake mount. Do not create a blank database. |
+| File lock conflict | Let the active embedded writer finish. Close unused readers. Never remove a WAL or force a second owner. |
+| Authorization failed | The pilot only accepts approved queries. Report the denied operation without credentials. Metadata denial can also look like a missing table. |
+| No observations | Check the talent code, actual coverage, date meaning, source scope and whether the derived table has been published. |
+| Unexpected duplicates | Check the unit of each row and join keys. Compare counts before and after a join. |
+| Analysis is slow | Select fewer columns and filter before pulling rows into R. `head()` after a loader does not reduce the database work. |
+| A previous result looks stale | R objects are snapshots. Call the loader again. Separate queries can see different commits. |
+
+For connection behavior, see `r_scripts/lib/duckdb/README.md`. The
+import interfaces are described in `r_scripts/lib/import_data/README.md`
+and creator scope behavior in `r_scripts/lib/dashboard/README.md`.
