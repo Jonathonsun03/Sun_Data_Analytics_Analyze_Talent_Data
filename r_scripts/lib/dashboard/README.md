@@ -283,3 +283,25 @@ during a write, but attached reads lost the catalog schema and an R data
 frame insert into an attached main table survived DBI rollback. Require
 schema-qualified reads and independently verified rollback before considering
 a service transition.
+
+## Engagement and playlist metrics
+
+`data/engagement.R` supplies the field mapping, labels and SQL projections
+used by the snapshot reader, individual-video history and client portfolio.
+The dashboard loader sources it before the data and metric modules.
+Both metric selectors include likes, dislikes, shares, playlist additions,
+playlist removals and engaged views. Counts describe the reporting window
+ending at each snapshot. Never sum overlapping dates.
+
+The Talent Repo publishes these fields in PostgreSQL migration 009 and
+DuckDB version 4. Before migration, missing counts read as unavailable.
+The portfolio sums a metric only when every included video has that value
+on the snapshot date. Its growth baseline is the first measured snapshot
+in the selected range. A recorded zero is valid. Individual-video changes
+require measurements on adjacent snapshots.
+
+Run `Rscript r_scripts/tests/test_dashboard_snapshot_filter.R` and
+`Rscript r_scripts/tests/test_individual_video_dashboard.R` for older schemas,
+new columns, incomplete coverage, measured zeros and cross-talent filtering.
+After production publication, reload the dashboard processes and compare a
+single eligible video and date with the source before comparing portfolios.

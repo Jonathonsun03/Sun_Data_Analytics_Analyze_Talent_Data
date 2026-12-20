@@ -3,6 +3,9 @@ suppressPackageStartupMessages({
 })
 
 source("r_scripts/lib/duckdb/db_connect.R")
+source("r_scripts/lib/dashboard/data/engagement.R")
+source("r_scripts/lib/dashboard/data/portfolio.R")
+source("r_scripts/lib/dashboard/metrics/portfolio.R")
 source(file.path("r_scripts", "lib", "dashboard", "data", "sources.R"))
 source(file.path("r_scripts", "lib", "dashboard", "data", "mart.R"))
 source(file.path("r_scripts", "lib", "dashboard", "data", "snapshot_queries.R"))
@@ -82,6 +85,25 @@ check_snapshot_queries <- function() {
   day <- dashboard_snapshot_files(con, "A", "lifecycle", "2026-01-05", "2026-01-05")
   assert_equal(as.integer(day$video_analytics$views), c(0L, 3L, 4L, 6L), "Keep first, prior, selected and last.")
   assert_equal(day$observation_counts$observation_count, 7L, "Keep the complete observation count.")
+
+  stopifnot(is.na(latest$video_analytics$engagedViews))
+  sql("ALTER TABLE clean.video_analytics_snapshots ADD COLUMN engaged_views BIGINT")
+  sql("UPDATE clean.video_analytics_snapshots SET engaged_views = 0 WHERE views = 4")
+  updated <- dashboard_snapshot_files(con, "A", "latest", "2026-01-02", "2026-01-05")
+  stopifnot(updated$video_analytics$engagedViews == 0)
+  sql("CREATE TABLE catalog.talents AS SELECT 'A' talent_code, TRUE AS active")
+  sql("UPDATE clean.video_analytics_snapshots SET engaged_views = 2 WHERE views = 1")
+  sql("UPDATE clean.video_analytics_snapshots SET engaged_views = 3 WHERE views = 2 AND video_id = 'v1'")
+  totals <- DBI::dbGetQuery(
+    con,
+    dash_data_portfolio_sql("?", "", con),
+    params = list("A", as.Date("2026-01-01"), as.Date("2026-01-05"))
+  )
+  stopifnot(identical(totals$engaged_views, c(NA_real_, 4, NA_real_, NA_real_, 0)))
+  stopifnot(all(is.na(totals$likes)))
+  growth <- dash_metric_portfolio_growth(totals, "engaged_views")
+  stopifnot(identical(growth$gain, c(0, -4)))
+  stopifnot(all(dash_metric_portfolio_additive() %in% dash_metric_portfolio_definitions()$metric))
 
   sql("CREATE SCHEMA mart")
   sql("CREATE TABLE mart.input_versions AS SELECT 'A' talent_code, 'lifecycle' AS domain")

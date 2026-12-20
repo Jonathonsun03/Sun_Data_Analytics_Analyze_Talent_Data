@@ -6,6 +6,8 @@ suppressPackageStartupMessages({
 })
 
 source("r_scripts/lib/duckdb/db_connect.R")
+source("r_scripts/lib/dashboard/data/engagement.R")
+source("r_scripts/lib/dashboard/data/snapshot_queries.R")
 source(file.path("r_scripts", "lib", "dashboard", "auth", "access.R"))
 source(file.path("r_scripts", "lib", "dashboard", "data", "individual_video.R"))
 source(file.path("r_scripts", "lib", "plots", "report", "bundle_e", "bundle_e_panel_prep.R"))
@@ -324,7 +326,25 @@ history <- dashboard_load_individual_video_history(
   talent_code = "T1",
   video_id = "VIDEO_A"
 )
+stopifnot(all(is.na(history$likes)))
+con <- DBI::dbConnect(duckdb::duckdb(), dbdir = fixture_path)
+for (field in c("likes", "dislikes", "shares", "videos_added_to_playlists",
+                "videos_removed_from_playlists", "engaged_views")) {
+  DBI::dbExecute(con, paste("ALTER TABLE clean.video_analytics_snapshots ADD COLUMN", field, "BIGINT"))
+  DBI::dbExecute(con, paste(
+    "UPDATE clean.video_analytics_snapshots SET", field,
+    "= CASE WHEN snapshot_date = DATE '2026-01-11' THEN 0 ELSE 3 END",
+    "WHERE snapshot_date > DATE '2026-01-01'"
+  ))
+}
+DBI::dbDisconnect(con, shutdown = TRUE)
+history <- dashboard_load_individual_video_history(fixture_path, "T1", "VIDEO_A")
 prepared <- dashboard_individual_video_prepare(history)
+for (field in c("likes", "dislikes", "shares", "videos_added_to_playlists",
+                "videos_removed_from_playlists", "engaged_views")) {
+  series <- dashboard_individual_video_metric_series(prepared, field)
+  stopifnot(identical(series$value, c(0, 3)), identical(series$change, c(NA_real_, 3)))
+}
 assert_equal(prepared$video_age_days, c(0L, 10L, 15L), "Video age is incorrect.")
 assert_equal(prepared$net_subscribers, c(1, 4, 10), "Net subscribers are incorrect.")
 assert_equal(prepared$views_change, c(NA_real_, 30, 60), "View changes are incorrect.")

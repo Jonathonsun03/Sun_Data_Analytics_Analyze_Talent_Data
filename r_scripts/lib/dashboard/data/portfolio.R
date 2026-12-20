@@ -38,7 +38,7 @@ dash_data_portfolio_history <- function(
     return(rows)
   }
 
-  history <- lakehouse_bound_query(con, dash_data_portfolio_sql(placeholders, content_sql), params = params)
+  history <- lakehouse_bound_query(con, dash_data_portfolio_sql(placeholders, content_sql, con), params = params)
   releases <- lakehouse_bound_query(
     con,
     paste(
@@ -55,12 +55,13 @@ dash_data_portfolio_history <- function(
   )
 }
 
-dash_data_portfolio_sql <- function(placeholders, content_sql) {
+dash_data_portfolio_sql <- function(placeholders, content_sql, con = NULL) {
   paste(
     "SELECT a.talent_code, a.snapshot_date,",
     "  CAST(COUNT(DISTINCT a.video_id) AS DOUBLE PRECISION) AS video_count,",
     "  SUM(CAST(a.views AS DOUBLE PRECISION)) AS views,",
     "  CAST(COUNT(a.views) AS DOUBLE PRECISION) AS measured,",
+    dashboard_engagement_sql(con, aggregate = TRUE),
     "  SUM(m.estimated_revenue) AS revenue,",
     "  1000 * SUM(m.estimated_revenue) FILTER (WHERE a.views IS NOT NULL)",
     "    / NULLIF(SUM(a.views) FILTER (WHERE m.estimated_revenue IS NOT NULL), 0) AS rpm,",

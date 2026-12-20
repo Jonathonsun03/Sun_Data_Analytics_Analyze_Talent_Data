@@ -291,6 +291,7 @@ dashboard_load_individual_video_history <- function(
       "  v.duration_seconds,",
       "  a.snapshot_date,",
       "  a.views,",
+      dashboard_engagement_sql(con),
       "  a.estimated_minutes_watched,",
       "  a.average_view_duration,",
       "  a.average_view_percentage,",

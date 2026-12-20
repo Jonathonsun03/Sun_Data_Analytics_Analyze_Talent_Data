@@ -63,7 +63,7 @@ dashboard_snapshot_files <- function(con, talent_code, scope, start_date, end_da
     return(dashboard_lifecycle_files(con, talent_code, start, end))
   }
   files <- list(
-    video_analytics = read(dashboard_analytics_sql(), "ORDER BY a.snapshot_date, a.video_id", latest = TRUE),
+    video_analytics = read(dashboard_analytics_sql(con), "ORDER BY a.snapshot_date, a.video_id", latest = TRUE),
     video_monetary = read(dashboard_monetary_sql(), "ORDER BY m.snapshot_date, m.video_id", latest = TRUE)
   )
   if (scope == "full") {
@@ -73,7 +73,7 @@ dashboard_snapshot_files <- function(con, talent_code, scope, start_date, end_da
   files
 }
 
-dashboard_analytics_sql <- function() {
+dashboard_analytics_sql <- function(con = NULL) {
   paste(
     "SELECT",
     "  a.video_id AS \"Video ID\",",
@@ -84,6 +84,7 @@ dashboard_analytics_sql <- function() {
     "  a.snapshot_date AS date,",
     "  v.content_type AS \"Content Type\",",
     "  a.views,",
+    if (!is.null(con)) dashboard_engagement_sql(con, api_names = TRUE) else "",
     "  a.estimated_minutes_watched AS \"estimatedMinutesWatched\",",
     "  a.average_view_duration AS \"averageViewDuration\",",
     "  a.average_view_percentage AS \"averageViewPercentage\",",
@@ -157,7 +158,7 @@ dashboard_geography_sql <- function() {
 # at the left edge, even when the user selects just a single historical day.
 dashboard_lifecycle_files <- function(con, talent_code, start, end) {
   bounds <- paste(
-    "WITH observations AS (", dashboard_analytics_sql(), "),",
+    "WITH observations AS (", dashboard_analytics_sql(con), "),",
     "limits AS (SELECT COALESCE(?::DATE, '-infinity'::DATE) AS lo,",
     "COALESCE(?::DATE, 'infinity'::DATE) AS hi),",
     'bounds AS (SELECT "Video ID", MIN(date) AS first_day, MAX(date) AS last_day,',

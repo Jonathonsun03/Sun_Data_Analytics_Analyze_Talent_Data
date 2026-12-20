@@ -1,7 +1,7 @@
 # Individual-video longitudinal metric preparation.
 
 dashboard_individual_video_metric_definitions <- function() {
-  tibble::tribble(
+  existing <- tibble::tribble(
     ~metric, ~label, ~axis_label, ~format, ~metric_kind, ~definition,
     "views", "Views", "Cumulative views", "number", "cumulative",
     "The number of recorded views attributed to the selected video.",
@@ -22,6 +22,10 @@ dashboard_individual_video_metric_definitions <- function() {
     "cpm", "CPM", "CPM", "currency", "level",
     "Estimated gross revenue per thousand ad impressions, in the reporting currency."
   )
+  engagement <- dashboard_engagement_definitions()
+  engagement$axis_label <- paste("Cumulative", tolower(engagement$label))
+  engagement$metric_kind <- "cumulative"
+  dplyr::bind_rows(existing, engagement)
 }
 
 dashboard_individual_video_metric_info <- function(metric) {
@@ -54,16 +58,16 @@ dashboard_individual_video_prepare <- function(history) {
     )
   }
 
+  numeric_fields <- c(
+    setdiff(required, c("video_id", "snapshot_date", "published_at")),
+    intersect(names(history), names(dashboard_engagement_fields()))
+  )
   history %>%
     dplyr::mutate(
       snapshot_date = as.Date(.data$snapshot_date),
       publish_date = as.Date(.data$published_at),
       dplyr::across(
-        dplyr::all_of(c(
-          "views", "estimated_minutes_watched", "average_view_duration",
-          "average_view_percentage", "subscribers_gained", "subscribers_lost",
-          "estimated_revenue", "cpm"
-        )),
+        dplyr::all_of(numeric_fields),
         ~ suppressWarnings(as.numeric(.x))
       )
     ) %>%
@@ -79,11 +83,7 @@ dashboard_individual_video_prepare <- function(history) {
     ) %>%
     dplyr::mutate(
       dplyr::across(
-        dplyr::all_of(c(
-          "views", "estimated_revenue", "estimated_minutes_watched",
-          "average_view_duration", "average_view_percentage",
-          "subscribers_gained", "subscribers_lost", "net_subscribers", "cpm"
-        )),
+        dplyr::all_of(c(numeric_fields, "net_subscribers")),
         ~ .x - dplyr::lag(.x),
         .names = "{.col}_change"
       )

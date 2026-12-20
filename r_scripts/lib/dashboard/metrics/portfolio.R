@@ -1,7 +1,7 @@
 # Comparison definitions and summaries shared by the portfolio pages.
 
 dash_metric_portfolio_definitions <- function() {
-  tibble::tribble(
+  existing <- tibble::tribble(
     ~metric, ~label, ~format, ~definition,
     "revenue", "Estimated revenue", "currency",
     "Recorded estimated revenue across tracked videos, in dollars.",
@@ -28,10 +28,14 @@ dash_metric_portfolio_definitions <- function() {
     "video_count", "Tracked videos", "number",
     "Number of distinct videos represented in the snapshot for the selected content type."
   )
+  dplyr::bind_rows(existing, dashboard_engagement_definitions())
 }
 
 dash_metric_portfolio_additive <- function() {
-  c("views", "revenue", "watch_hours", "subscribers_gained", "net_subscribers", "video_count")
+  c(
+    "views", "revenue", "watch_hours", "subscribers_gained", "net_subscribers", "video_count",
+    names(dashboard_engagement_fields())
+  )
 }
 
 dash_metric_portfolio_pairs <- function(history, x_metric, y_metric) {
@@ -75,6 +79,10 @@ dash_metric_portfolio_releases <- function(history, releases) {
 }
 
 dash_metric_portfolio_growth <- function(history, metric) {
+  # Older snapshots predate engagement collection. Start at the first measurement.
+  if (metric %in% names(dashboard_engagement_fields())) {
+    history <- dplyr::filter(history, is.finite(.data[[metric]]))
+  }
   history %>%
     dplyr::arrange(.data$snapshot_date) %>%
     dplyr::group_by(.data$talent_code) %>%
