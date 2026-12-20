@@ -152,7 +152,7 @@ raw_data_admin_columns <- function(con, table_schema, table_name) {
   )
 }
 
-raw_data_admin_relation_catalog <- function(con) {
+raw_data_admin_relation_catalog <- function(con, details = TRUE) {
   scope <- raw_data_admin_scope()
   available <- DBI::dbGetQuery(
     con,
@@ -173,6 +173,7 @@ raw_data_admin_relation_catalog <- function(con) {
     relations$table_schema,
     relations$table_name
   )
+  if (!details) return(relations)
   if (nrow(relations) == 0L) {
     relations$row_count <- numeric()
     relations$column_count <- integer()
@@ -735,6 +736,27 @@ raw_data_admin_talent_coverage <- function(con, relation_catalog) {
     as.numeric(value)
   })
   coverage[order(coverage$talent_code), , drop = FALSE]
+}
+
+raw_data_admin_section <- function(database_path, section) {
+  con <- raw_data_admin_connect(database_path)
+  on.exit(raw_data_admin_disconnect(con), add = TRUE)
+  switch(
+    section,
+    coverage = raw_data_admin_talent_coverage(
+      con, raw_data_admin_relation_catalog(con, details = FALSE)
+    ),
+    inventory = raw_data_admin_relation_catalog(con),
+    health = raw_data_admin_health_checks(
+      con, raw_data_admin_relation_catalog(con, details = FALSE)
+    ),
+    pulls = raw_data_admin_data_pull_runs(con),
+    activity = list(
+      recent_runs = raw_data_admin_recent_runs(con),
+      recent_events = raw_data_admin_recent_events(con)
+    ),
+    stop("Unknown administration view")
+  )
 }
 
 raw_data_admin_snapshot <- function(database_path = NULL) {

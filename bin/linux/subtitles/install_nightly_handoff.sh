@@ -20,16 +20,21 @@ systemd-analyze --user verify "$units/$worker"
 SYSTEMD_UNIT_PATH="$units:" systemd-analyze verify "$system_dir/$night" \
   "$units/$handoff" "$system_dir/sda-publish-dashboard.service"
 for file in "$handoff" "$drop"; do
-  if [[ -e "$system_dir/$file" ]]; then
+  if [[ $file == "$handoff" && -e "$system_dir/$file" ]] && ! cmp -s "$units/$file" "$system_dir/$file"; then
+    sed 's/-lt 14/-lt 13/' "$units/$file" | cmp - "$system_dir/$file"
+  elif [[ -e "$system_dir/$file" ]]; then
     cmp "$units/$file" "$system_dir/$file"
   fi
 done
 if ! cmp -s "$units/$worker" "$user_dir/$worker"; then
-  # Accept only the two previous worker templates during an upgrade.
-  previous_worker() {
-    sed '/^# A finalized mixed batch/d; /^SuccessExitStatus=10$/d' "$units/$worker"
+  # Accept the prior schedule with or without mixed-batch support.
+  previous_schedule() {
+    sed 's/STOP_AT_2PM_ET/STOP_AT_1PM_ET/' "$units/$worker"
   }
-  if ! previous_worker | cmp -s - "$user_dir/$worker"; then
+  previous_worker() {
+    previous_schedule | sed '/^# A finalized mixed batch/d; /^SuccessExitStatus=10$/d'
+  }
+  if ! previous_schedule | cmp -s - "$user_dir/$worker" && ! previous_worker | cmp -s - "$user_dir/$worker"; then
     previous_worker | sed 's/STOP_AT_1PM_ET/STOP_AT_NOON_ET/' | cmp - "$user_dir/$worker"
   fi
 fi
@@ -42,10 +47,10 @@ sudo install -m 0644 "$units/$handoff" "$system_dir/$handoff"
 sudo install -m 0644 "$units/$drop" "$system_dir/$drop"
 install -m 0644 "$units/$worker" "$user_dir/$worker"
 systemctl --user daemon-reload
-systemctl --user show "$worker" -p Environment | grep -Fq SUBTITLE_BACKFILL_STOP_AT_1PM_ET=true
+systemctl --user show "$worker" -p Environment | grep -Fq SUBTITLE_BACKFILL_STOP_AT_2PM_ET=true
 sudo systemctl daemon-reload
 systemctl show "$night" -p OnSuccess | grep -Fq "$handoff"
 systemctl --user disable --now "$timer"
 systemctl show "$night" -p OnSuccess
 systemctl --user show "$timer" -p ActiveState -p UnitFileState
-echo "Nightly handoff installed. Last admission before 1 PM Eastern. No jobs started."
+echo "Nightly handoff installed. Last admission before 2 PM Eastern. No jobs started."

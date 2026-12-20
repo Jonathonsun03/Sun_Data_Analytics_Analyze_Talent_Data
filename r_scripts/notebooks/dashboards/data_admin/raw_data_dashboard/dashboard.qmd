@@ -14,6 +14,30 @@ execute:
 ---
 
 <style>
+.pl-monitor {display:grid; gap:1rem; min-width:0; grid-template-columns:minmax(0,1fr)}
+.pl-monitor .card {margin:0}
+.pl-overview {padding:1.15rem; border-radius:12px; background:var(--bs-body-bg); border:1px solid var(--bs-border-color)}
+.pl-heading,.pl-services {display:flex; align-items:center; flex-wrap:wrap; gap:.8rem}
+.pl-heading h3 {font-size:1.25rem; font-weight:700; margin:0}
+.pl-overview p {color:var(--bs-secondary-color); margin:.45rem 0; font-size:.86rem}
+.pl-monitor small {display:block; color:var(--bs-secondary-color); font-size:.82rem}
+.pl-metrics {display:grid; grid-template-columns:repeat(auto-fit,minmax(128px,1fr)); gap:.75rem; margin:1rem 0}
+.pl-metrics>div {background:var(--bs-tertiary-bg); padding:.8rem; border-radius:8px}
+.pl-metrics strong {font-size:1.35rem; font-variant-numeric:tabular-nums}
+.pl-services>div {display:grid; gap:.3rem; flex:1; min-width:110px}
+.pl-state {display:inline-block; width:fit-content; font-weight:600; font-size:.79rem; padding:.21rem .58rem; border-radius:6px; white-space:nowrap}
+.pl-state.ok {background:#dcf5eb; color:#095e47}
+.pl-state.live {background:#dceeff; color:#114e96}
+.pl-state.warn {background:#fff0cf; color:#754600}
+.pl-state.bad {background:#ffe5e5; color:#96262a}
+.pl-state.quiet {background:#edf0f4; color:#45556a}
+.pl-scroll {overflow:auto; max-height:28rem; margin-top:.5rem}
+.pl-scroll table {width:100%; font-size:.89rem}
+.pl-scroll th,.pl-scroll td {padding:.55rem .7rem; border-bottom:1px solid var(--bs-border-color)}
+.pl-scroll th {position:sticky; top:0; background:var(--bs-tertiary-bg); white-space:nowrap}
+.pl-selected {background:var(--bs-primary-bg-subtle)}
+.pl-scroll button {font-size:inherit}
+
 .admin-path {
   overflow-wrap: anywhere;
   font-family: var(--bs-font-monospace);
@@ -851,6 +875,8 @@ source(
 
 load_repo_env()
 source(here::here("r_scripts", "lib", "dashboard", "data", "backup_status.R"))
+source(here::here("r_scripts", "lib", "dashboard", "data", "pipeline_status.R"), local = TRUE)
+source(here::here("r_scripts", "lib", "dashboard", "ui", "pipeline_monitor.R"), local = TRUE)
 raw_admin_database_path <- talent_lakehouse_db_path()
 admin_database_path <- raw_admin_database_path
 admin_run_root <- classification_admin_resolve_run_root()
@@ -1147,183 +1173,6 @@ div(
 )
 ```
 
-# Data {scrolling="true"}
-
-```{r}
-tags$div(
-  class = "admin-domain-nav",
-  admin_view_switch(
-    "data_admin_view",
-    c(
-      "Summary" = "summary",
-      "Health Checks" = "health",
-      "Coverage" = "coverage",
-      "Explore Relations" = "relations",
-      "Descriptive Profiles" = "profiles"
-    ),
-    selected = "summary"
-  ),
-  admin_view_panel(
-    "data_admin_view",
-    "summary",
-      admin_panel(
-        title = NULL,
-        description = NULL,
-        tags$div(
-          class = "admin-metric-grid",
-          uiOutput("active_talent_count"),
-          uiOutput("video_count"),
-          uiOutput("issue_count"),
-          uiOutput("latest_healthy_data_pull")
-        ),
-        admin_card(
-          "Videos with Analytics, Subtitles, or Chat",
-          plotlyOutput("coverage_plot", height = "320px")
-        )
-      )
-  ),
-  admin_view_panel(
-    "data_admin_view",
-    "health",
-      admin_panel(
-        title = NULL,
-        description = paste(
-          "Review broken catalog relationships, missing lineage, blank text,",
-          "invalid counts, collection failures, and failed relevant pipelines."
-        ),
-        tags$div(
-          class = "admin-metric-grid",
-          uiOutput("critical_count"),
-          uiOutput("warning_count"),
-          uiOutput("passing_count")
-        ),
-        admin_card("Health Check Results", DTOutput("health_checks"))
-      )
-  ),
-  admin_view_panel(
-    "data_admin_view",
-    "coverage",
-      admin_panel(
-        title = NULL,
-        description = paste(
-          "Compare catalog membership with analytics, subtitle, and chat coverage",
-          "for each talent. Zeroes may be valid, but make gaps easy to spot."
-        ),
-        admin_card(
-          "Distinct Videos by Available Data Type",
-          plotlyOutput("talent_coverage_plot", height = "320px")
-        ),
-        admin_card("Talent Coverage Detail", DTOutput("talent_coverage"))
-      )
-  ),
-  admin_view_panel(
-    "data_admin_view",
-    "relations",
-      admin_panel(
-        title = NULL,
-        description = paste(
-          "Choose a relation on the left, apply any supported filters, then load",
-          "a row-limited preview. Exports always match the loaded preview."
-        ),
-        tags$div(
-          class = "admin-relation-explorer",
-          tags$div(
-            class = "admin-relation-browser",
-            tags$div(
-              class = "admin-pane-heading",
-              tags$div(
-                tags$h3("Relation Browser"),
-                tags$p("Select from the list or choose a row below.")
-              )
-            ),
-            uiOutput("relation_selector"),
-            tags$div(
-              class = "admin-relation-inventory",
-              DTOutput("relation_inventory", height = "auto", fill = FALSE)
-            )
-          ),
-          tags$div(
-            class = "admin-relation-detail",
-            tags$div(
-              class = "admin-pane-heading",
-              tags$div(
-                tags$h3("Relation Preview"),
-                tags$p("The table uses the full available height and scrolls internally.")
-              ),
-              uiOutput("preview_download")
-            ),
-            tags$div(
-              class = "admin-preview-controls",
-              uiOutput("talent_filter"),
-              uiOutput("video_filter"),
-              tags$div(
-                class = "admin-preview-load",
-                numericInput(
-                  "row_limit",
-                  "Maximum preview rows",
-                  value = 500,
-                  min = 25,
-                  max = 5000,
-                  step = 25
-                ),
-                actionButton("load_preview", "Load preview", class = "btn-primary")
-              )
-            ),
-            tags$div(
-              class = "admin-preview-status-grid",
-              uiOutput("selected_relation_name"),
-              uiOutput("selected_relation_rows"),
-              uiOutput("selected_relation_columns")
-            ),
-            tags$p(
-              class = "admin-preview-status",
-              textOutput("preview_load_status", inline = TRUE)
-            ),
-            DTOutput("relation_preview", height = "auto", fill = FALSE)
-          )
-        )
-      )
-  ),
-  admin_view_panel(
-    "data_admin_view",
-    "profiles",
-      admin_panel(
-        title = NULL,
-        description = paste(
-          "Profile nulls, approximate distinct values, and numeric distributions",
-          "on demand so large relations are not scanned during routine browsing."
-        ),
-        tags$div(
-          class = "admin-profile-toolbar",
-          uiOutput("profile_relation_selector"),
-          actionButton(
-            "profile_relation_action",
-            "Profile selected relation",
-            class = "btn-primary"
-          ),
-          tags$div(
-            class = "admin-profile-status",
-            textOutput("profiled_relation", inline = TRUE)
-          )
-        ),
-        tags$div(
-          class = "admin-profile-layout",
-          tags$div(
-            class = "admin-profile-pane",
-            tags$h3("Column Completeness and Cardinality"),
-            DTOutput("column_profile", height = "auto", fill = FALSE)
-          ),
-          tags$div(
-            class = "admin-profile-pane",
-            tags$h3("Numeric Summary"),
-            DTOutput("numeric_profile", height = "auto", fill = FALSE)
-          )
-        )
-      )
-  )
-)
-```
-
 # Processing {scrolling="true"}
 
 ```{r}
@@ -1332,6 +1181,7 @@ tags$div(
   admin_view_switch(
     "processing_admin_view",
     c(
+      "Pipeline" = "pipeline",
       "Summary" = "summary",
       "Talent Controls" = "talent_controls",
       "Transcript Processes" = "transcripts",
@@ -1339,7 +1189,12 @@ tags$div(
       "Pipeline Activity" = "activity",
       "Backups" = "backups"
     ),
-    selected = "summary"
+    selected = "pipeline"
+  ),
+  admin_view_panel(
+    "processing_admin_view",
+    "pipeline",
+    pipeline_monitor_ui()
   ),
   admin_view_panel(
     "processing_admin_view",
@@ -1499,6 +1354,188 @@ tags$div(
       admin_card("Recent Relevant Pipeline Runs", DTOutput("recent_runs")),
       admin_card("Recent Ingestion Events", DTOutput("recent_events"))
     )
+  )
+)
+```
+
+# Data {scrolling="true"}
+
+```{r}
+tags$div(
+  class = "admin-domain-nav",
+  admin_view_switch(
+    "data_admin_view",
+    c(
+      "Summary" = "summary",
+      "Health Checks" = "health",
+      "Coverage" = "coverage",
+      "Explore Relations" = "relations",
+      "Descriptive Profiles" = "profiles"
+    ),
+    selected = "summary"
+  ),
+  admin_view_panel(
+    "data_admin_view",
+    "summary",
+      admin_panel(
+        title = NULL,
+        description = NULL,
+        tags$div(
+          class = "admin-metric-grid",
+          uiOutput("active_talent_count"),
+          uiOutput("video_count"),
+          uiOutput("issue_count"),
+          uiOutput("latest_healthy_data_pull")
+        ),
+        admin_card(
+          "Videos with Analytics, Subtitles, or Chat",
+          plotlyOutput("coverage_plot", height = "320px")
+        )
+      )
+  ),
+  admin_view_panel(
+    "data_admin_view",
+    "health",
+      admin_panel(
+        title = NULL,
+        description = paste(
+          "Review broken catalog relationships, missing lineage, blank text,",
+          "invalid counts, collection failures, and failed relevant pipelines."
+        ),
+        tags$div(
+          class = "admin-metric-grid",
+          uiOutput("critical_count"),
+          uiOutput("warning_count"),
+          uiOutput("passing_count")
+        ),
+        admin_card("Health Check Results", DTOutput("health_checks"))
+      )
+  ),
+  admin_view_panel(
+    "data_admin_view",
+    "coverage",
+      admin_panel(
+        title = NULL,
+        description = paste(
+          "Compare catalog membership with analytics, subtitle, and chat coverage",
+          "for each talent. Zeroes may be valid, but make gaps easy to spot."
+        ),
+        admin_card(
+          "Distinct Videos by Available Data Type",
+          plotlyOutput("talent_coverage_plot", height = "320px")
+        ),
+        admin_card("Talent Coverage Detail", DTOutput("talent_coverage"))
+      )
+  ),
+  admin_view_panel(
+    "data_admin_view",
+    "relations",
+      admin_panel(
+        title = NULL,
+        description = paste(
+          "Choose a relation on the left, apply any supported filters, then load",
+          "a row-limited preview. Exports always match the loaded preview."
+        ),
+        tags$div(
+          class = "admin-relation-explorer",
+          tags$div(
+            class = "admin-relation-browser",
+            tags$div(
+              class = "admin-pane-heading",
+              tags$div(
+                tags$h3("Relation Browser"),
+                tags$p("Select from the list or choose a row below.")
+              )
+            ),
+            tags$div(
+              class = "d-flex gap-2 flex-wrap",
+              actionButton("browse_chat", "Chat messages", class = "btn-outline-primary btn-sm"),
+              actionButton("browse_subtitles", "Subtitles", class = "btn-outline-primary btn-sm")
+            ),
+            uiOutput("relation_selector"),
+            tags$div(
+              class = "admin-relation-inventory",
+              DTOutput("relation_inventory", height = "auto", fill = FALSE)
+            )
+          ),
+          tags$div(
+            class = "admin-relation-detail",
+            tags$div(
+              class = "admin-pane-heading",
+              tags$div(
+                tags$h3("Relation Preview"),
+                tags$p("The table uses the full available height and scrolls internally.")
+              ),
+              uiOutput("preview_download")
+            ),
+            tags$div(
+              class = "admin-preview-controls",
+              uiOutput("talent_filter"),
+              uiOutput("video_filter"),
+              tags$div(
+                class = "admin-preview-load",
+                numericInput(
+                  "row_limit",
+                  "Maximum preview rows",
+                  value = 500,
+                  min = 25,
+                  max = 5000,
+                  step = 25
+                ),
+                actionButton("load_preview", "Load preview", class = "btn-primary")
+              )
+            ),
+            tags$div(
+              class = "admin-preview-status-grid",
+              uiOutput("selected_relation_name"),
+              uiOutput("selected_relation_rows"),
+              uiOutput("selected_relation_columns")
+            ),
+            tags$p(
+              class = "admin-preview-status",
+              textOutput("preview_load_status", inline = TRUE)
+            ),
+            DTOutput("relation_preview", height = "auto", fill = FALSE)
+          )
+        )
+      )
+  ),
+  admin_view_panel(
+    "data_admin_view",
+    "profiles",
+      admin_panel(
+        title = NULL,
+        description = paste(
+          "Profile nulls, approximate distinct values, and numeric distributions",
+          "on demand so large relations are not scanned during routine browsing."
+        ),
+        tags$div(
+          class = "admin-profile-toolbar",
+          uiOutput("profile_relation_selector"),
+          actionButton(
+            "profile_relation_action",
+            "Profile selected relation",
+            class = "btn-primary"
+          ),
+          tags$div(
+            class = "admin-profile-status",
+            textOutput("profiled_relation", inline = TRUE)
+          )
+        ),
+        tags$div(
+          class = "admin-profile-layout",
+          tags$div(
+            class = "admin-profile-pane",
+            tags$h3("Column Completeness and Cardinality"),
+            DTOutput("column_profile", height = "auto", fill = FALSE)
+          ),
+          tags$div(
+            class = "admin-profile-pane",
+            tags$h3("Numeric Summary"),
+            DTOutput("numeric_profile", height = "auto", fill = FALSE)
+          )
+        )
+      )
   )
 )
 ```
@@ -1683,6 +1720,7 @@ transcript_runs <- reactive({
 })
 
 observe({
+  req(input$processing_admin_view == "transcripts")
   runs <- transcript_runs()
   if (nrow(runs) == 0L) return()
   attempted <- vapply(
@@ -2329,18 +2367,25 @@ output$download_clean_transcript <- downloadHandler(
   }
 )
 
-raw_admin_snapshot <- reactive({
-  input$refresh_dashboard
-  withProgress(message = "Refreshing raw-data administration", value = 0, {
-    incProgress(0.15, detail = "Inventorying relations")
-    snapshot <- raw_data_admin_snapshot(raw_admin_database_path)
-    incProgress(0.85, detail = "Preparing health and coverage views")
-    snapshot
+# Each view opens a short read-only connection only when its output is visible.
+admin_section <- function(section) {
+  force(section)
+  reactive({
+    input$refresh_dashboard
+    raw_data_admin_section(raw_admin_database_path, section)
   })
-})
+}
+
+admin_coverage <- admin_section("coverage")
+admin_inventory <- admin_section("inventory")
+admin_checks <- admin_section("health")
+admin_pulls <- admin_section("pulls")
+admin_activity <- admin_section("activity")
+
+pipeline_monitor_server(input, output, session, admin_coverage)
 
 processing_latest_data_pull <- reactive({
-  raw_admin_snapshot()$latest_data_pull
+  raw_data_admin_latest_data_pull(admin_pulls())
 })
 
 output$processing_latest_pull_at <- renderUI({
@@ -2373,21 +2418,28 @@ output$processing_latest_pull_success <- renderUI({
 })
 
 output$database_freshness <- renderUI({
-  snapshot <- raw_admin_snapshot()
+  input$refresh_dashboard
   tags$div(
     class = "admin-refresh-status",
-    tags$span(paste("Refreshed", raw_admin_time(snapshot$refreshed_at))),
-    tags$span(paste("DuckDB modified", raw_admin_time(snapshot$database_modified_at))),
+    tags$span(paste("Refreshed", raw_admin_time(Sys.time()))),
+    tags$span(paste("DuckDB modified", raw_admin_time(file.mtime(raw_admin_database_path)))),
     tags$span(
       class = "admin-path",
-      title = snapshot$database_path,
-      basename(snapshot$database_path)
+      title = raw_admin_database_path,
+      basename(raw_admin_database_path)
     )
   )
 })
 
+observeEvent(input$browse_chat, {
+  updateSelectInput(session, "selected_relation", selected = "text.chat_messages")
+})
+observeEvent(input$browse_subtitles, {
+  updateSelectInput(session, "selected_relation", selected = "text.subtitle_units")
+})
+
 output$relation_selector <- renderUI({
-  relations <- raw_admin_snapshot()$relations
+  relations <- admin_inventory()
   choices <- admin_relation_choices(relations)
   selected <- isolate(input$selected_relation)
   if (is.null(selected) || !selected %in% relations$relation) {
@@ -2398,7 +2450,7 @@ output$relation_selector <- renderUI({
 })
 
 selected_relation_metadata <- reactive({
-  relations <- raw_admin_snapshot()$relations
+  relations <- admin_inventory()
   relation <- input$selected_relation
   if (is.null(relation) || !relation %in% relations$relation) {
     relation <- relations$relation[[1]]
@@ -2423,7 +2475,7 @@ output$talent_filter <- renderUI({
       choices = c("Not applicable" = "")
     )))
   }
-  coverage <- raw_admin_snapshot()$talent_coverage
+  coverage <- admin_coverage()
   choices <- c(
     "All talents" = "",
     stats::setNames(
@@ -2448,7 +2500,7 @@ output$video_filter <- renderUI({
 })
 
 output$profile_relation_selector <- renderUI({
-  relations <- raw_admin_snapshot()$relations
+  relations <- admin_inventory()
   choices <- admin_relation_choices(relations)
   selected <- isolate(input$profile_relation)
   if (is.null(selected) || !selected %in% relations$relation) {
@@ -2485,7 +2537,7 @@ profile_state <- reactiveVal(NULL)
 
 observeEvent(input$profile_relation_action, {
   req(input$profile_relation)
-  relations <- raw_admin_snapshot()$relations
+  relations <- admin_inventory()
   metadata <- relations[
     relations$relation == input$profile_relation,
     ,
@@ -2514,24 +2566,24 @@ preview_controls_changed <- reactive({
 })
 
 output$active_talent_count <- renderUI({
-  coverage <- raw_admin_snapshot()$talent_coverage
+  coverage <- admin_coverage()
   raw_admin_value_box("Active talents", scales::comma(sum(coverage$active, na.rm = TRUE)))
 })
 
 output$video_count <- renderUI({
-  relation <- raw_admin_snapshot()$relations |>
+  relation <- admin_inventory() |>
     filter(.data$relation == "catalog.videos")
   raw_admin_value_box("Catalog videos", scales::comma(relation$row_count))
 })
 
 output$issue_count <- renderUI({
-  checks <- raw_admin_snapshot()$health_checks
+  checks <- admin_checks()
   count <- sum(checks$status %in% c("Critical", "Review", "Unavailable"))
   raw_admin_value_box("Checks needing review", count)
 })
 
 output$latest_healthy_data_pull <- renderUI({
-  pull <- raw_admin_snapshot()$latest_healthy_data_pull
+  pull <- raw_data_admin_latest_healthy_data_pull(admin_pulls())
   if (nrow(pull) == 0L) {
     value <- "No successful pull recorded"
   } else if (
@@ -2545,12 +2597,12 @@ output$latest_healthy_data_pull <- renderUI({
 })
 
 output$critical_count <- renderUI({
-  checks <- raw_admin_snapshot()$health_checks
+  checks <- admin_checks()
   raw_admin_value_box("Critical checks", sum(checks$status == "Critical"))
 })
 
 output$warning_count <- renderUI({
-  checks <- raw_admin_snapshot()$health_checks
+  checks <- admin_checks()
   raw_admin_value_box(
     "Warnings or unavailable",
     sum(checks$status %in% c("Review", "Unavailable"))
@@ -2558,12 +2610,12 @@ output$warning_count <- renderUI({
 })
 
 output$passing_count <- renderUI({
-  checks <- raw_admin_snapshot()$health_checks
+  checks <- admin_checks()
   raw_admin_value_box("Passing checks", sum(checks$status == "Pass"))
 })
 
 output$coverage_plot <- renderPlotly({
-  coverage <- raw_admin_snapshot()$talent_coverage
+  coverage <- admin_coverage()
   columns <- intersect(
     c("videos_with_analytics", "videos_with_subtitles", "videos_with_chat"),
     names(coverage)
@@ -2600,7 +2652,7 @@ output$coverage_plot <- renderPlotly({
 })
 
 relation_inventory_data <- reactive({
-  raw_admin_snapshot()$relations |>
+  admin_inventory() |>
     arrange(.data$domain, .data$relation) |>
     transmute(
       relation_key = .data$relation,
@@ -2624,6 +2676,7 @@ output$relation_inventory <- renderDT({
 
 observeEvent(input$relation_inventory_rows_selected, {
   selected <- input$relation_inventory_rows_selected
+  req(length(selected) == 1L)
   data <- relation_inventory_data()
   if (length(selected) != 1L || selected < 1L || selected > nrow(data)) return()
   updateSelectInput(
@@ -2634,7 +2687,7 @@ observeEvent(input$relation_inventory_rows_selected, {
 })
 
 output$health_checks <- renderDT({
-  checks <- raw_admin_snapshot()$health_checks |>
+  checks <- admin_checks() |>
     transmute(
       Status = .data$status,
       Severity = .data$severity,
@@ -2775,7 +2828,7 @@ output$numeric_profile <- renderDT({
 })
 
 output$talent_coverage_plot <- renderPlotly({
-  coverage <- raw_admin_snapshot()$talent_coverage
+  coverage <- admin_coverage()
   columns <- intersect(
     c("videos_with_analytics", "videos_with_subtitles", "videos_with_chat"),
     names(coverage)
@@ -2811,7 +2864,7 @@ output$talent_coverage_plot <- renderPlotly({
 })
 
 output$talent_coverage <- renderDT({
-  coverage <- raw_admin_snapshot()$talent_coverage
+  coverage <- admin_coverage()
   names(coverage) <- tools::toTitleCase(
     gsub("_", " ", names(coverage), fixed = TRUE)
   )
@@ -2819,7 +2872,7 @@ output$talent_coverage <- renderDT({
 })
 
 output$recent_runs <- renderDT({
-  runs <- raw_admin_snapshot()$recent_runs
+  runs <- admin_activity()$recent_runs
   if (nrow(runs) > 0L) {
     runs <- runs |>
       mutate(
@@ -2834,7 +2887,7 @@ output$recent_runs <- renderDT({
 })
 
 output$recent_events <- renderDT({
-  events <- raw_admin_snapshot()$recent_events
+  events <- admin_activity()$recent_events
   if (nrow(events) > 0L) {
     events <- events |>
       mutate(event_at = raw_admin_times(.data$event_at))
@@ -3054,6 +3107,7 @@ output$run_history <- renderDT({
 
 observeEvent(input$run_history_rows_selected, {
   selected <- input$run_history_rows_selected
+  req(length(selected) == 1L)
   data <- classification_run_history_data()
   if (length(selected) != 1L || selected < 1L || selected > nrow(data)) return()
   if (!identical(input$selected_run, data$run_id[[selected]])) {
@@ -3066,6 +3120,7 @@ observeEvent(input$run_history_rows_selected, {
 })
 
 observeEvent(input$selected_run, {
+  req(nzchar(input$selected_run))
   data <- classification_run_history_data()
   selected <- match(input$selected_run, data$run_id)
   current <- input$run_history_rows_selected
@@ -3167,6 +3222,7 @@ output$classification_filters <- renderUI({
 })
 
 observe({
+  req(input$classification_admin_view == "results")
   results <- admin_snapshot()$results
   updateSelectizeInput(
     session,

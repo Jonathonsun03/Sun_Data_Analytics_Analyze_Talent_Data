@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh pipeline health independently of collection
+
+[Timer]
+OnStartupSec=10s
+OnUnitInactiveSec=30s
+AccuracySec=3s
+
+[Install]
+WantedBy=timers.target

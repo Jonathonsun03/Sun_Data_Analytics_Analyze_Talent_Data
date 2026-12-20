@@ -8,7 +8,7 @@ Type=oneshot
 User=jonathon
 Environment=XDG_RUNTIME_DIR=/run/user/1000
 Environment=TZ=America/New_York
-ExecCondition=/bin/sh -c 'test "$(/usr/bin/date +%%H)" -lt 13'
+ExecCondition=/bin/sh -c 'test "$(/usr/bin/date +%%H)" -lt 14'
 ExecStart=/usr/bin/systemctl --user start sun-data-subtitle-backfill.service
 ExecStartPost=+/usr/bin/systemctl start sda-publish-dashboard.service
 TimeoutStartSec=infinity

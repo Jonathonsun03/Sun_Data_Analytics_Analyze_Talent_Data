@@ -85,14 +85,14 @@ storage rather than backfill execution.
 ## Scheduled Eastern cutoff and manual runtime budgets
 
 The scheduled service starts after nightly success and stops admitting new
-tracks at 1 p.m. Eastern. The admitted track can finish and publish after the cutoff.
+tracks at 2 p.m. Eastern. The admitted track can finish and publish after the cutoff.
 When the cutoff leaves tracks queued, the batch summary records
 `track_start_cutoff_reached=true`. A successful batch records `completed`.
 
 Manual executable runs default to a 14,400-second (four-hour) processing budget from
 runner configuration, including collection waits and inference startup. Override
 with `SUBTITLE_BACKFILL_MAX_RUNTIME_SEC` or the wrapper's `--max-runtime-sec`;
-zero disables that elapsed-time budget. The scheduled service uses its 1 p.m. Eastern
+zero disables that elapsed-time budget. The scheduled service uses its 2 p.m. Eastern
 cutoff. Dry runs list candidates at any time of day.
 
 The deadline shares the cooperative dashboard stop condition. It is checked

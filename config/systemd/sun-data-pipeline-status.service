@@ -1,0 +1,10 @@
+[Unit]
+Description=Report nightly service status to the internal dashboard
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data
+ExecStart=%h/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data/.venv/bin/python -B -m py_scripts.run.pipeline_status
+TimeoutStartSec=20
+UMask=0027
+NoNewPrivileges=yes

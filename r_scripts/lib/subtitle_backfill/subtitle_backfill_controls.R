@@ -15,7 +15,7 @@ subtitle_backfill_deadline_reached <- function() {
   proc.time()[["elapsed"]] >= subtitle_backfill_budget$deadline
 }
 
-subtitle_backfill_cutoff_et <- function(now = Sys.time(), hour = 13L) {
+subtitle_backfill_cutoff_et <- function(now = Sys.time(), hour = 14L) {
   timezone <- "America/New_York"
   date <- format(now, "%Y-%m-%d", tz = timezone)
   as.POSIXct(paste(date, sprintf("%02d:00:00", hour)), tz = timezone)

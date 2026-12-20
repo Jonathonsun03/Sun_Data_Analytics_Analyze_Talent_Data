@@ -56,7 +56,7 @@ the system handoff. The user manager requires lingering and UID 1000.
 
 The midnight Eastern nightly service runs collection, DuckDB refresh and
 PostgreSQL dashboard publication. Its OnSuccess starts
-`sda-subtitle-handoff.service`. Before 13:00 America/New_York this waits
+`sda-subtitle-handoff.service`. Before 14:00 America/New_York this waits
 for the user oneshot to finish, then starts the protected PostgreSQL
 dashboard publisher again. A successful manual nightly retry also triggers
 the handoff. A failed nightly run leaves the GPU idle.
@@ -79,7 +79,7 @@ The synthetic batch checks two commits, a failed middle video and a retry
 that selects only the failed video.
 
 The runner wakes the inference host for eligible work, manages CT 106 and
-stops admitting videos at 13:00 Eastern. The current video can finish.
+stops admitting videos at 14:00 Eastern. The current video can finish.
 See the [runner README](../../../r_scripts/run/Subtitle_clean/README.md#scheduled-two-gpu-handoff).
 
 ```bash
@@ -106,7 +106,7 @@ functions live in `r_scripts/lib/subtitle_backfill/`. Their individual
 responsibilities and execution order are mapped in that directory's `README.md`.
 
 For a missed morning run, after successful ingestion, use the system handoff during the normal window.
-It survives terminal disconnects and respects the 1 p.m. Eastern cutoff. If the last
+It survives terminal disconnects and respects the 2 p.m. Eastern cutoff. If the last
 run was interrupted, startup validates ownership and wakes the inference host
 before releasing the old reservation. Leave the saved lock files in place.
 

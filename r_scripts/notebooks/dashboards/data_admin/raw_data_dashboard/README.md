@@ -19,8 +19,8 @@ administrative view is shown at a time:
 
 - **Data** contains Summary, Health Checks, Coverage, Explore Relations, and
   Descriptive Profiles.
-- **Processing** contains Summary, Transcript Processes, Transcript Lookup, and
-  Pipeline Activity and Backups.
+- **Processing** opens Pipeline and retains Summary, Talent Controls, Transcript
+  Processes, Transcript Lookup, Pipeline Activity and Backups.
 - **Classification** contains Summary, Runs, Results, and Topics & Tags.
 
 The Summary view in each domain is deliberately concise. Detailed tables,
@@ -70,6 +70,26 @@ Descriptive Profiles keeps its selector in a compact toolbar and presents its
 two vertically scrolling result tables side by side when space permits. It does
 not scan a relation until explicitly requested.
 
+## Pipeline monitor
+
+The dashboard opens on **Processing → Pipeline**. Select a talent to inspect durations, new videos,
+analytics rows, saved files, failures and last successful checks. A successful
+incremental check can save zero files. Cached means discovery used previously
+published video IDs. Partial and deferred stages include recovery guidance.
+A service can complete with collection warnings. The GPU handoff reports the
+service outcome. See Transcript Processes for individual reconstruction results.
+
+The monitor reads version 1 of `talent-host.json` and `talent-collection.json`
+under the configured sibling `Processed/Logs` every 15 seconds while visible.
+Service status older than two minutes is stale. Per-talent results are shown
+only for the matching nightly window. Older runs lack that reporting.
+The date table uses the existing read-only lakehouse snapshot and manual
+refresh. **Data → Explore Relations** has Chat messages and Subtitles shortcuts.
+Use Transcript Lookup for cleaned text. None of these views starts a job.
+
+Run `Rscript --vanilla r_scripts/tests/test_pipeline_monitor.R` for the status
+fixture. The analytics host timer is documented in `py_scripts/README.md`.
+
 ## Run locally
 
 From the repository root:
@@ -77,7 +97,7 @@ From the repository root:
 ```bash
 RENV_CONFIG_AUTOLOADER_ENABLED=FALSE \
   quarto serve \
-  r_scripts/notebooks/dashboards/data_admin/raw_data_dashboard/dashboard.qmd \
+  "$PWD/r_scripts/notebooks/dashboards/data_admin/raw_data_dashboard/dashboard.qmd" \
   --host 127.0.0.1 \
   --port 3840
 ```
@@ -89,8 +109,15 @@ read-only mode.
 
 ## Refresh behavior
 
+The landing page reads the small status files and talent coverage. The toolbar
+checks the database file timestamp without opening a connection. Shiny loads
+health checks and the full table inventory when Data needs them. Activity,
+transcript batches and classification results load when their views request
+them. Each database section is reused for the session until manual refresh
+invalidates it. Use Refresh dashboard after publication to align open views.
+
 The dashboard has one manual refresh control for raw-data and classification
-snapshots. It does not refresh automatically and never submits, checks, applies,
+snapshots. Only the operational status panels refresh automatically. It never submits, checks, applies,
 retries, or modifies classification data.
 
 This is an administrative view. Put it behind the authenticated internal

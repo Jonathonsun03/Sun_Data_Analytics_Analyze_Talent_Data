@@ -68,8 +68,8 @@ Keep the production API on port 8000. On the analytics container, open the tunne
 ## Scheduled two-GPU handoff
 
 The systemd service starts after successful nightly dashboard publication. With
-`SUBTITLE_BACKFILL_STOP_AT_1PM_ET=true`, it stops starting videos at
-1:00 p.m. Eastern, including during backlog catch-up. The active video can
+`SUBTITLE_BACKFILL_STOP_AT_2PM_ET=true`, it stops starting videos at
+2:00 p.m. Eastern, including during backlog catch-up. The active video can
 finish inference and publication after the cutoff. A catch-up launch after the cutoff
 skips processing for the day. The service uses the `America/New_York` time zone
 year-round and leaves systemd's start timeout unlimited so publication can finish.
@@ -103,7 +103,7 @@ file. While the parent processes speaker breaks and publishes the previous track
 the child can punctuate one distinct subsequent video. The parent owns DuckDB
 connections and publication. It rereads and validates the checkpoint before
 speaker inference, and rechecks the source checksum before publishing. The two
-stages never write the same video's checkpoint concurrently. At 1 p.m. Eastern the
+stages never write the same video's checkpoint concurrently. At 2 p.m. Eastern the
 runner closes admission to new lookahead work. A prefetched video awaiting its
 turn stays queued for the next run and retains its saved blocks. A missing GPU
 worker fails visibly.

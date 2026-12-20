@@ -7,8 +7,8 @@ source("r_scripts/lib/subtitle_backfill/subtitle_backfill_speakers.R")
 source("r_scripts/lib/subtitle_backfill/subtitle_speaker_checkpoints.R")
 
 for (example in list(
-  c("2026-11-28 17:59:59", "2026-11-28 18:00:00"),
-  c("2026-07-28 16:59:59", "2026-07-28 17:00:00")
+  c("2026-11-28 18:59:59", "2026-11-28 19:00:00"),
+  c("2026-07-28 17:59:59", "2026-07-28 18:00:00")
 )) {
   before_cutoff_time <- as.POSIXct(example[[1]], tz = "UTC")
   at_cutoff_time <- as.POSIXct(example[[2]], tz = "UTC")

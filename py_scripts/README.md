@@ -567,3 +567,15 @@ Raw verification compares SHA-256 by path with the current raw_data,
 Chat/Original and Subtitles/Original trees including failure logs. Investigate
 differences from later ingestion separately. Restores contain sensitive data.
 Keep them private and never overwrite production during validation.
+
+## Nightly admin monitor
+
+The user timer in `config/systemd/sun-data-pipeline-status.timer` calls
+`py_scripts.run.pipeline_status` about every 30 seconds. Its library reads
+systemd times and outcomes with no ingestion or database privileges. It
+atomically replaces `Processed/Logs/talent-host.json` beside the configured
+talent root. Version 1 includes epoch seconds, timer state and stage results.
+Successful parent completion confirms required commands even when systemd
+unloads individual units. GPU handoff is independent. Verify the timer with
+`systemctl --user status sun-data-pipeline-status.timer`. The Talent Repo owns
+the separate per-channel collection snapshot. Both feed Processing → Pipeline.
