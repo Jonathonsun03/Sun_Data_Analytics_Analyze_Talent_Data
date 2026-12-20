@@ -348,4 +348,38 @@ local({
   )
 })
 
+# Exercise the scheduled retry policy without a live GPU or wall-clock waits.
+local({
+  withr::local_envvar(c(
+    SUBTITLE_BACKFILL_TWO_GPU = "true", SUBTITLE_BACKFILL_STOP_AT_2PM_ET = "true",
+    COLLECTION_ACTIVE_MARKER = tempfile(), SUBTITLE_BACKFILL_STOP_REQUEST = tempfile()
+  ))
+  source("r_scripts/lib/subtitle_backfill/subtitle_backfill_runtime.R", local = TRUE)
+  source("r_scripts/lib/subtitle_backfill/subtitle_backfill_recovery.R", local = TRUE)
+  subtitle_backfill_cutoff_et <- function() Sys.time() + 3600
+  count <- 0L
+  run <- function() {
+    count <<- count + 1L
+    if (count == 1L) subtitle_gpu_start(stop("Timed out waiting for inference API: test"))
+    if (count == 2L) subtitle_gpu_outage("Lost GPU", TRUE)
+    0L
+  }
+  stopifnot(subtitle_gpu_recover(run, c(0L, 0L)) == 0L, count == 3L)
+  outage <- function() {
+    count <<- count + 1L
+    subtitle_gpu_outage("Lost GPU", TRUE)
+  }
+  stopifnot(subtitle_gpu_recover(outage, c(0L, 0L)) == 10L, count == 6L)
+  subtitle_backfill_cutoff_et <- function() Sys.time() + 30
+  stopifnot(subtitle_gpu_recover(outage) == 10L, count == 7L)
+  stopped <- tryCatch(
+    subtitle_gpu_recover(outage, c(2L), function(...) file.create(Sys.getenv("SUBTITLE_BACKFILL_STOP_REQUEST"))),
+    subtitle_backfill_stop_requested = identity
+  )
+  stopifnot(inherits(stopped, "subtitle_backfill_stop_requested"), count == 8L)
+  unlink(Sys.getenv("SUBTITLE_BACKFILL_STOP_REQUEST"))
+  file.create(Sys.getenv("COLLECTION_ACTIVE_MARKER"))
+  blocked <- tryCatch(subtitle_gpu_recover(run), error = identity)
+  stopifnot(inherits(blocked, "error"), count == 8L)
+})
 cat("subtitle backfill runner control tests passed\n")

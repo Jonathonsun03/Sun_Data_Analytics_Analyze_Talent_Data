@@ -32,6 +32,8 @@ source(here::here("r_scripts", "lib", "subtitle_backfill", "subtitle_gpu_pilot.R
 source(here::here("r_scripts", "lib", "subtitle_backfill", "subtitle_backfill_progress.R"))
 source(here::here("r_scripts", "lib", "subtitle_backfill", "subtitle_backfill_gpu_split.R"))
 
+source(here::here("r_scripts", "lib", "subtitle_backfill", "subtitle_backfill_recovery.R"))
+
 run_backfill <- function() {
 with_inference_machine({
 load_repo_env(repo_root = here::here())
@@ -131,7 +133,7 @@ if (config$dry_run) {
 
 if (nrow(tracks) > 0L && !subtitle_backfill_track_start_cutoff_reached(config$track_start_cutoff)) {
   subtitle_backfill_assert_running(config$stop_request_path)
-  ensure_inference_machine(config$punctuation_url)
+  subtitle_gpu_start(ensure_inference_machine(config$punctuation_url))
   subtitle_backfill_assert_running(config$stop_request_path)
 }
 
@@ -171,11 +173,12 @@ on.exit({
 
 gpu_worker <- if (two_gpu && nrow(tracks) > 0L &&
     !subtitle_backfill_track_start_cutoff_reached(config$track_start_cutoff)) {
-  worker <- subtitle_backfill_gpu_worker(config, pipeline_run_id)
+  worker <- subtitle_gpu_start(subtitle_backfill_gpu_worker(config, pipeline_run_id))
   on.exit(worker$close(), add = TRUE)
   worker
 }
 
+gpu_unavailable <- FALSE
 successful_tracks <- 0L
 current_tracks <- 0L
 failed_tracks <- 0L
@@ -321,6 +324,7 @@ for (track_index in seq_len(nrow(tracks))) {
     message(failure_text)
     if (two_gpu && !subtitle_backfill_stop_requested(config$stop_request_path) &&
         !gpu_worker$healthy()) {
+      gpu_unavailable <- TRUE
       message("Inference health check failed after track failure; ending batch before another track.")
       break
     }
@@ -398,13 +402,16 @@ run_finished <- TRUE
 
 message("")
 message("Subtitle sentence backfill finished: ", summary_text)
+if (gpu_unavailable && subtitle_backfill_env_bool("SUBTITLE_BACKFILL_STOP_AT_2PM_ET")) {
+  subtitle_gpu_outage("Inference health check failed.", successful_tracks > 0L)
+}
 # Return through the lifecycle scope before exiting, so its on.exit cleanup runs.
 subtitle_backfill_exit_status(successful_tracks, failed_tracks, stopped_by_request)
 
 })
 }
 backfill_exit_status <- tryCatch(
-  run_backfill(),
+  subtitle_gpu_recover(run_backfill),
   subtitle_backfill_stop_requested = function(error) {
     message(conditionMessage(error))
     0L

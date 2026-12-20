@@ -19,6 +19,7 @@ Backfill functions are separated by responsibility:
 
 | File | Responsibility |
 | --- | --- |
+| `subtitle_backfill_recovery.R` | Restarts scheduled batches after GPU outages within the same wrapper lock and stop token. |
 | `subtitle_backfill_tracks.R` | Lists noncurrent tracks, loads sources, and rechecks checksums. |
 | `subtitle_backfill_checkpoints.R` | Builds, loads, validates, and saves checkpoints. |
 | `subtitle_backfill_priority.R` | Orders pending tracks by matching completed checkpoints. |
@@ -84,7 +85,7 @@ storage rather than backfill execution.
 
 ## Scheduled Eastern cutoff and manual runtime budgets
 
-The scheduled service starts after nightly success and stops admitting new
+The scheduled service starts after nightly success or an eligible fallback and stops admitting new
 tracks at 2 p.m. Eastern. The admitted track can finish and publish after the cutoff.
 When the cutoff leaves tracks queued, the batch summary records
 `track_start_cutoff_reached=true`. A successful batch records `completed`.

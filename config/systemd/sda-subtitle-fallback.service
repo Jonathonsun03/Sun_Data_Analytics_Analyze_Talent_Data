@@ -1,0 +1,17 @@
+[Unit]
+Description=Process committed subtitle backlog after a failed nightly run
+After=talent_analytics_nightly.service user@1000.service
+Requires=user@1000.service
+RequiresMountsFor=/mnt/storage/local/hdd01
+
+[Service]
+Type=oneshot
+User=jonathon
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+Environment=TZ=America/New_York
+ExecCondition=/bin/sh -c 'test "$(/usr/bin/date +%%H)" -lt 14'
+# Ignore cancellations, signals and service-manager errors.
+ExecCondition=/bin/sh -c 'test "$(/usr/bin/systemctl show talent_analytics_nightly.service -p Result --value)" = exit-code'
+# Leave dashboard publication to the next successful nightly cycle.
+ExecStart=/usr/bin/systemctl --user start sun-data-subtitle-backfill.service
+TimeoutStartSec=infinity

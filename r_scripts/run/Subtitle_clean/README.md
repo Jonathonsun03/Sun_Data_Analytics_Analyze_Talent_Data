@@ -67,13 +67,25 @@ Keep the production API on port 8000. On the analytics container, open the tunne
 
 ## Scheduled two-GPU handoff
 
-The systemd service starts after successful nightly dashboard publication. With
+The systemd service starts immediately after successful nightly dashboard publication.
+After a nightly command failure, the fallback can use the last committed DuckDB
+backlog. Its results wait for the next normal PostgreSQL publication. With
 `SUBTITLE_BACKFILL_STOP_AT_2PM_ET=true`, it stops starting videos at
 2:00 p.m. Eastern, including during backlog catch-up. The active video can
 finish inference and publication after the cutoff. A catch-up launch after the cutoff
 skips processing for the day. The service uses the `America/New_York` time zone
 year-round and leaves systemd's start timeout unlimited so publication can finish.
 The dashboard stop control remains available throughout the run.
+
+The scheduled worker retries GPU readiness timeouts, tunnel and reservation
+failures, and failed inference health checks after 5 and then 15 minutes.
+Each attempt releases the previous inference session, reselects pending tracks
+and reuses validated checkpoints. No retry starts at or after the cutoff.
+A dashboard stop interrupts the wait. A bad track with healthy inference,
+a database failure or an invalid configuration does not trigger this loop.
+Check the user service journal for the reason and delay. If the retries run
+out, previously committed tracks still qualify for mixed-batch publication
+on the normal handoff.
 
 The runner returns 10 for a finalized mixed batch with committed tracks and
 failed attempts. The [scheduled handoff](../../../bin/linux/subtitles/README.md)

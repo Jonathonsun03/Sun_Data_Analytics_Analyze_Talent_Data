@@ -59,7 +59,21 @@ PostgreSQL dashboard publication. Its OnSuccess starts
 `sda-subtitle-handoff.service`. Before 14:00 America/New_York this waits
 for the user oneshot to finish, then starts the protected PostgreSQL
 dashboard publisher again. A successful manual nightly retry also triggers
-the handoff. A failed nightly run leaves the GPU idle.
+the handoff.
+
+OnFailure starts `sda-subtitle-fallback.service` only for a nightly command
+that exits with an error before 14:00 Eastern. It requires the data mount
+and starts the same user worker. The worker refuses to start with a collection
+marker present, reads committed DuckDB tracks and filters paused and current
+work before waking the GPU. If no eligible backlog exists the GPU stays idle.
+A failed nightly run stays failed. The fallback leaves cleaned results in
+DuckDB for the next normal dashboard publication because that publisher also
+writes unrelated labels. It never starts collection or refreshes DuckDB.
+
+After installation, check `systemctl show talent_analytics_nightly.service
+-p OnSuccess -p OnFailure` for both units. To disable fallback alone, remove
+the OnFailure line from the installed `zzzz-subtitles.conf` and run
+`sudo systemctl daemon-reload`. The normal handoff remains in place.
 
 After a finalized batch with both published and failed tracks, the runner
 returns 10. The scheduled user unit accepts 10 so the system handoff can
@@ -84,7 +98,7 @@ See the [runner README](../../../r_scripts/run/Subtitle_clean/README.md#schedule
 
 ```bash
 systemctl list-timers talent_analytics_nightly.timer
-journalctl -u sda-subtitle-handoff -u sda-publish-dashboard
+journalctl -u sda-subtitle-handoff -u sda-subtitle-fallback -u sda-publish-dashboard
 journalctl --user -u sun-data-subtitle-backfill.service
 ```
 
