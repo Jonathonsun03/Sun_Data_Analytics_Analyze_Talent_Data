@@ -27,6 +27,13 @@ stopifnot(grepl("Worker 2", html), grepl("Reconnect", html),
 host$stages$nightly <- list(state = "Completed", start = 1000, end = 1950)
 save_status("host", host)
 stopifnot(check()$state == "With warnings", "Interrupted" %in% check()$rows$state)
+data$channels$b$stages$analytics <- event("Failed", "API throttle")
+save_status("collection", data)
+stopifnot(check()$state == "Partial")
+data$channels$b$stages$analytics <- NULL
+data$collection <- list(state = "Partial", expected = 2, eligible = 1)
+save_status("collection", data)
+stopifnot(check()$state == "Partial", check()$host$stages$collection$state == "Partial")
 host$stages$nightly$start <- 1900
 save_status("host", host)
 stopifnot(nrow(check()$rows) == 0, check()$state == "Stages unverified")

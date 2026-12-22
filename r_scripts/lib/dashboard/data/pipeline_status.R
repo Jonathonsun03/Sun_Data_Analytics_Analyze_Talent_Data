@@ -85,6 +85,13 @@ pipeline_snapshot <- function(folder, now = as.numeric(Sys.time())) {
                                "Retrying", "Interrupted", "No report")
   state <- if (is.null(run$state)) "Unavailable" else run$state
   if (stale && !is.null(host)) state <- "Status stale"
+  # A successful writer can still have received only a subset of the roster.
+  missing_analytics <- any(rows$stage == "analytics" & rows$state == "Failed")
+  partial <- identical(data$collection$state, "Partial") || missing_analytics
+  if (state == "Completed" && matched && partial) {
+    state <- "Partial"
+    host$stages$collection$state <- "Partial"
+  }
   if (state == "Completed") {
     state <- if (!nrow(rows)) "Stages unverified" else if (any(warnings) ||
       isTRUE(data$malformed > 0) || identical(host$stages$handoff$state, "Failed")) {

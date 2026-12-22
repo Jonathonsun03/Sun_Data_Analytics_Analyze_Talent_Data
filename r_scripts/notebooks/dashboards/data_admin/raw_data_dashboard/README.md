@@ -76,6 +76,10 @@ The dashboard opens on **Processing → Pipeline**. Select a talent to inspect d
 analytics rows, saved files, failures and last successful checks. A successful
 incremental check can save zero files. Cached means discovery used previously
 published video IDs. Partial and deferred stages include recovery guidance.
+If a completed run passed only part of the roster to publication, both
+the pipeline and collection badges display **Partial**. This uses the matching
+collection summary or a failed analytics stage in older snapshots. Successful
+PostgreSQL publication alone does not prove complete creator coverage.
 A service can complete with collection warnings. The GPU handoff reports the
 service outcome. See Transcript Processes for individual reconstruction results.
 
