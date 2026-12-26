@@ -23,7 +23,8 @@ dashboard_creator_key <- function(selection) {
       !grepl("^[A-Za-z][A-Za-z0-9_-]{0,79}$", code)) return(NULL)
   dates <- c(selection$start_date, selection$end_date)
   if (length(dates) != 2L || anyNA(dates)) return(NULL)
-  list(version = 1L, code = code, dates = as.Date(dates), revision = revision)
+  version <- if ("audience:tracking" %in% revision$source_name) 2L else 1L
+  list(version = version, code = code, dates = as.Date(dates), revision = revision)
 }
 
 dashboard_creator_valid <- function(bundle, key) {
@@ -33,6 +34,7 @@ dashboard_creator_valid <- function(bundle, key) {
     is.list(bundle$content$content_strategy) &&
     all(c("weekday_summary", "weekend_weekday_distribution", "topic_weekday_summary") %in%
           names(bundle$content)) &&
+    (if (key$version == 1L) is.null(bundle$audience) else dashboard_audience_valid(bundle$audience)) &&
     is.list(bundle$charts)
 }
 
@@ -46,6 +48,7 @@ dashboard_creator_read <- function(selection, directory = dashboard_creator_dire
     if (!dashboard_creator_valid(bundle, key)) return(NULL)
     if (!identical(bundle$plotly_version, as.character(utils::packageVersion("plotly")))) {
       bundle$charts <- list()
+      if (!is.null(bundle$audience)) bundle$audience$charts <- list()
     }
     bundle
   }, error = function(e) {
@@ -63,6 +66,7 @@ dashboard_creator_chart_payload <- function(widget) {
   payload <- built$x[fields]
   restored <- plotly::plotly_build(dashboard_creator_widget(payload))
   if (!identical(built$x$data, restored$x$data) ||
+      !identical(built$x$frames, restored$x$frames) ||
       !identical(built$x$layout, restored$x$layout)) return(NULL)
   payload
 }

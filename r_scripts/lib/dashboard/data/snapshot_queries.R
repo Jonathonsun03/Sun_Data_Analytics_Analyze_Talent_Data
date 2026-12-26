@@ -1,7 +1,7 @@
 # SQL projections are shared with the full standalone report. Only the
 # interactive paths restrict dates and omit unused sources.
 dashboard_snapshot_files <- function(con, talent_code, scope, start_date, end_date) {
-  scope <- match.arg(scope, c("full", "latest", "audience", "lifecycle"))
+  scope <- match.arg(scope, c("full", "latest", "audience", "lifecycle", "demographics", "geography"))
   start <- dashboard_parse_optional_date(start_date, "start_date")
   end <- dashboard_parse_optional_date(end_date, "end_date")
   if (!is.na(start) && !is.na(end) && start > end) {
@@ -35,20 +35,15 @@ dashboard_snapshot_files <- function(con, talent_code, scope, start_date, end_da
   }
 
   demographic_order <- "ORDER BY d.snapshot_date, d.video_id, d.viewer_age, d.viewer_gender"
-  if (scope == "audience") {
-    use_mart <- !inherits(con, "PqConnection") && dashboard_mart_current(con, talent_code, "geography")
-    return(list(
-      video_demographics = read(dashboard_demographics_sql(), demographic_order, latest = TRUE),
-      video_geography = if (use_mart) dashboard_mart_geography(read) else read(
-        paste(
-          'SELECT g.snapshot_date AS date, g.country AS "Country", g.estimated_views AS "Est Views (calc)"',
-          "FROM clean.video_geography AS g",
-          "JOIN catalog.channels AS c USING (channel_id, talent_code)",
-          "WHERE g.talent_code = ?"
-        ),
-        "ORDER BY g.snapshot_date, g.video_id, g.country"
-      )
-    ))
+  if (scope %in% c("audience", "demographics", "geography")) {
+    files <- list()
+    if (scope != "geography") {
+      files$video_demographics <- read(dashboard_demographics_sql(), demographic_order, latest = TRUE)
+    }
+    if (scope != "demographics") {
+      files$video_geography <- dashboard_geography_rows(con, read, talent_code)
+    }
+    return(files)
   }
   if (scope == "lifecycle") {
     if (!inherits(con, "PqConnection") && dashboard_mart_current(con, talent_code, "lifecycle")) {

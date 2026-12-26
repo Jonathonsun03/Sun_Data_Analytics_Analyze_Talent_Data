@@ -20,7 +20,12 @@ dashboard_creator_build <- function(overview) {
       }
     )
   }
-  list(key = key, lifecycle = lifecycle$lifecycle, content = content[fields],
+  audience <- NULL
+  if (key$version == 2L) {
+    talent_assert_processing(key$code)
+    audience <- dashboard_audience_build(overview)
+  }
+  list(key = key, lifecycle = lifecycle$lifecycle, content = content[fields], audience = audience,
        charts = charts, plotly_version = as.character(utils::packageVersion("plotly")))
 }
 
@@ -65,7 +70,7 @@ dashboard_creator_refresh_one <- function(db, row, directory, revision) {
     if (!identical(dashboard_revision(db), revision)) stop("Source publication changed")
   })
   message(code, " published ", nrow(bundle$lifecycle$video_summary), " videos, ",
-          length(bundle$charts), " ready charts")
+          length(bundle$charts) + length(bundle$audience$charts), " ready charts")
 }
 
 dashboard_creator_refresh <- function() {

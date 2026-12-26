@@ -27,11 +27,17 @@ dashboard_revision <- function(database) {
 
 dashboard_connection_revision <- function(con) {
   if (!dashboard_has_versions(con)) return(NULL)
+  # A capability marker keeps older installations on live Audience reads.
   DBI::dbGetQuery(
     con,
     paste(
       "SELECT source_name, revision::text FROM analytics.dashboard_changes",
-      "ORDER BY source_name, revision::text"
+      "UNION ALL SELECT 'audience:tracking', '1' WHERE 2 = (",
+      " SELECT count(*) FROM pg_catalog.pg_trigger",
+      " WHERE tgrelid IN (to_regclass('clean.video_demographics'), to_regclass('clean.video_geography'))",
+      " AND tgname = 'dashboard_changed' AND tgenabled IN ('O', 'A')",
+      " AND tgfoid = to_regprocedure('analytics.dashboard_changed()'))",
+      "ORDER BY 1, 2"
     )
   )
 }

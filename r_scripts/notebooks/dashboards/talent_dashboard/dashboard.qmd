@@ -867,15 +867,13 @@ output$schedule_weekday_summary <- dashboard_render_ui(function() {
 })
 
 output$audience_trends <- dashboard_render_ui(function() {
-  data <- creator_tabs$audience()
-  dashboard_audience_plot(data, dashboard_talent_label(data))
+  dashboard_audience_chart(creator_tabs$audience$demographics(), "trends")
 })
 output$audience_geography_map <- dashboard_render_ui(function() {
-  data <- creator_tabs$audience()
-  dashboard_audience_geography_map(data, dashboard_talent_label(data))
+  dashboard_audience_chart(creator_tabs$audience$map(), "map")
 })
 output$audience_summary <- dashboard_render_ui(function() {
-  dashboard_datatable(creator_tabs$audience()$audience_summary, page_length = 15)
+  dashboard_datatable(creator_tabs$audience$demographics()$audience_summary, page_length = 15)
 })
 
 output$recommendations_publishing <- dashboard_render_ui(function() {

@@ -50,8 +50,11 @@ Check that the dates change immediately and plots refresh only on Apply.
   video so the panel can derive whole-history fields and the first delta.
   The selected database supplies the full observation count before out-of-window rows
   are discarded. No lifecycle data is needed for Overview.
-- Audience reads the latest selected demographic snapshot and the selected
-  daily geography rows. Content Strategy and Publishing Schedule share
+- Audience uses separate session reactives in `data/creator_audience.R`.
+  The trend and table use the latest eligible demographic day. The map
+  starts after the first flush. For live ranges PostgreSQL groups the
+  selected views by day and normalized country before returning rows.
+  Content Strategy and Publishing Schedule share
   content summaries. Recommendations reuses content and audience results.
   Applying filters invalidates these results together.
 - `data/snapshot_metrics.R` contains shared metric preparation. Standalone
@@ -355,13 +358,13 @@ bounded day per creator before retrieving the wide rows.
 
 The [nightly integration](../../../bin/linux/analytics/README.md#nightly-creator-performance-and-content-strategy)
 runs `r_scripts/run/precompute_creator_tabs.R`. Its private library
-`data/creator_publish.R` calls the existing Overview, lifecycle, content and
+`data/creator_publish.R` calls the existing Overview, lifecycle, content, Audience and
 chart functions. It checks processing policy before work, between expensive
 stages and before publication. It skips paused creators, missing snapshots
 and current results. An interrupted write leaves the previous file intact.
 A change to the source revision during preparation prevents replacement.
 
-The R-only v1 interface is one compressed RDS per creator in
+The R-only interface is one compressed RDS per creator in
 `Processed/pg-client/creator-tabs/<talent_code>.rds`. CT 104 resolves the
 DataLake through the project helper. A forwarded reader uses the same
 subdirectory of its configured private PostgreSQL socket directory. Keep
@@ -375,17 +378,30 @@ revision comes from the same repeatable-read transaction as its input data.
 `data/creator_precomputed.R` requires exact creator, dates, format version and
 source revisions. A session reads one bundle when the first dependent tab
 opens. It contains lifecycle summaries, age curves, leaders, content and
-schedule results and up to nine Plotly payloads. The reader creates widgets
+schedule results and up to nine Plotly payloads in v1. With both migration
+011 triggers active, v2 also stores the demographic summary, daily country
+totals, trend and animated map payloads and optional country note. Both
+Audience and Recommendations reuse these metrics. A later publication or
+source revision invalidates the file until the next build. The reader creates widgets
 with local dependencies. A Plotly version mismatch uses live rendering of
 the prepared metrics. Unavailable or mismatched bundles, DuckDB and custom
 ranges use the existing calculations. An open session retains the applied
 selection until Apply.
 
-For the CT 105 file deployment, preserve the live checkout and rendered HTML.
-Ship `load.R`, `data/{cache,sources,creator_session,creator_precomputed}.R`
+During a collection gap back up the database, private bundles and Creator
+checkout including rendered HTML. Apply Talent migration 011 after 010
+on CT 104. Run `TZ=UTC Rscript --vanilla r_scripts/run/precompute_creator_tabs.R`
+from the Analysis root under the nightly account after the dashboard
+publication. Verify v2 and up to 11 charts for eligible creators. Without
+011 the builder retains v1 and Audience reads live.
+
+For CT 105 ship `load.R`, `data/{cache,sources,creator_session,creator_precomputed,creator_audience,mart,postgres,snapshot_queries}.R`
 and `r_scripts/notebooks/dashboards/talent_dashboard/dashboard.qmd` together.
 Re-render through the existing Creator service. Check an authorized creator
 against the live functions without the optional prepared argument, then
 test a seven-day Apply, a denied selection and a second session. Compare
 all five Performance charts, the four Strategy charts and both selectors.
 Check the initial tab in both orders because the lifecycle result is shared.
+Check the Audience table, trends, daily map frames and Recommendations in
+both tab orders. For rollback restore the prior reader, builder and rendered
+files together. Leave the additive triggers enabled and rebuild the bundles.

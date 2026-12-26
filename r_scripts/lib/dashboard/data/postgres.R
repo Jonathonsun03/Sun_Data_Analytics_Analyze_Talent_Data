@@ -80,8 +80,15 @@ dashboard_client_database <- function(backend = dashboard_client_backend()) {
 dashboard_postgres_latest <- function(con, query, source_table, params, bounds) {
   order_by <- 'ORDER BY "Video ID" COLLATE "C"'
   if (is.null(source_table)) {
-    # Demographics use the joined date directly.
-    order_by <- paste0(order_by, ', "Viewer Age", "Viewer Gender"')
+    # Probe the latest eligible day without materializing the wide history.
+    return(lakehouse_bound_query(
+      con,
+      paste(
+        query, "AND d.snapshot_date = (SELECT MAX(date) FROM (", query, ") AS eligible)",
+        'ORDER BY d.video_id COLLATE "C", d.viewer_age, d.viewer_gender'
+      ),
+      params = c(params, params)
+    ))
   } else {
     source_table <- match.arg(source_table, c(
       "clean.video_analytics_snapshots", "clean.video_monetary_snapshots"

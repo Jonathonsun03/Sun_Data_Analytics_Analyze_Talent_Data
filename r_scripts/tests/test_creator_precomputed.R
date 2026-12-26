@@ -56,6 +56,43 @@ test_creator_precomputed <- function() {
   stopifnot(is.null(read()))
   writeLines("truncated", path)
   stopifnot(is.null(read()))
+
+  tracked <- plan
+  tracked$revision <- rbind(plan$revision, data.frame(source_name = "audience:tracking", revision = "1"))
+  bundle$key <- dashboard_creator_key(tracked)
+  stopifnot(bundle$key$version == 2L, !dashboard_creator_valid(bundle, bundle$key))
+  geography <- dashboard_build_audience_geography(data.frame(
+    date = rep(plan$start_date + 0:1, each = 2), Country = rep(c("US", "CA"), 2),
+    "Est Views (calc)" = 1:4, check.names = FALSE
+  ))
+  animated <- dashboard_audience_geography_map(list(audience_geography = geography), "TES1")
+  bundle$audience <- list(
+    summary = data.frame(age = 25), geography = geography,
+    charts = list(map = dashboard_creator_chart_payload(animated))
+  )
+  stopifnot(!is.null(bundle$audience$charts$map))
+  dashboard_creator_publish(bundle, directory, function() TRUE)
+  stopifnot(is.null(read()), identical(read(tracked), bundle))
+  for (source in c("clean.video_demographics", "clean.video_geography")) {
+    changed <- tracked
+    changed$revision <- rbind(tracked$revision, data.frame(source_name = source, revision = "125"))
+    stopifnot(is.null(read(changed)))
+  }
+  shiny::testServer(function(input, output, session) {
+    audience <- dashboard_audience_reactives(function() list(), function() read(tracked))
+  }, {
+    stopifnot(identical(audience$demographics()$audience_summary, bundle$audience$summary))
+    stopifnot(identical(audience$geography()$audience_geography, bundle$audience$geography))
+    stopifnot(inherits(try(audience$map(), silent = TRUE), "try-error"))
+    session$flushReact()
+    map <- dashboard_audience_chart(audience$map(), "map")
+    frames <- plotly::plotly_build(map)$x$frames
+    stopifnot(length(frames) == 2L, identical(frames, plotly::plotly_build(animated)$x$frames))
+  })
+  bundle$plotly_version <- "old"
+  dashboard_creator_publish(bundle, directory, function() TRUE)
+  stopifnot(!length(read(tracked)$audience$charts),
+            identical(read(tracked)$audience$geography, bundle$audience$geography))
 }
 
 test_creator_precomputed()

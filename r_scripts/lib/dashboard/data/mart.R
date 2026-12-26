@@ -64,3 +64,31 @@ dashboard_mart_panel <- function(files, titles, talent) {
     ) %>%
     bundle_e_capture_flags()
 }
+
+dashboard_geography_rows <- function(con, read, talent_code) {
+  postgres <- inherits(con, "PqConnection")
+  if (!postgres && dashboard_mart_current(con, talent_code, "geography")) {
+    return(dashboard_mart_geography(read))
+  }
+  source <- paste(
+    "FROM clean.video_geography AS g",
+    "JOIN catalog.channels AS c USING (channel_id, talent_code)",
+    "WHERE g.talent_code = ?"
+  )
+  if (postgres) {
+    # The reader appends the applied bounds before the grouping clause.
+    return(read(
+      paste(
+        'SELECT g.snapshot_date AS date, UPPER(TRIM(g.country)) AS "Country",',
+        'SUM(g.estimated_views) AS "Est Views (calc)"', source,
+        "AND g.estimated_views IS NOT NULL"
+      ),
+      "GROUP BY 1, 2 ORDER BY 1, 2"
+    ))
+  }
+  read(
+    paste('SELECT g.snapshot_date AS date, g.country AS "Country",',
+          'g.estimated_views AS "Est Views (calc)"', source),
+    "ORDER BY g.snapshot_date, g.video_id, g.country"
+  )
+}

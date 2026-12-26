@@ -64,15 +64,6 @@ dashboard_creator_lifecycle <- function(data, prepared = NULL) {
   data
 }
 
-dashboard_creator_audience <- function(data) {
-  files <- dashboard_creator_files(data$selection, "audience")
-  files$video_analytics <- data$source_data$latest_analytics
-  demo <- video_demographic_prep(files, talent = data$selection$name)
-  data$audience_summary <- dashboard_try(audience_age_gender_trends_prep(demo_df = demo, freq = "month"))
-  data$audience_geography <- dashboard_try(dashboard_build_audience_geography(files$video_geography))
-  data
-}
-
 dashboard_creator_content <- function(data, prepared = NULL) {
   analytics <- data$source_data$analytics
   monetary <- data$source_data$monetary
@@ -93,17 +84,12 @@ dashboard_creator_tabs <- function(applied_data) {
       dashboard_creator_lifecycle(data, prepared())
     })
   })
-  audience <- shiny::reactive({
-    data <- applied_data()
-    shiny::withProgress(message = "Preparing audience summaries", {
-      dashboard_creator_audience(data)
-    })
-  })
+  audience <- dashboard_audience_reactives(applied_data, prepared)
   content <- shiny::reactive(dashboard_creator_content(applied_data(), prepared()))
   story <- shiny::reactive({
     data <- content()
-    data$audience_summary <- audience()$audience_summary
-    data$audience_geography <- audience()$audience_geography
+    data$audience_summary <- audience$demographics()$audience_summary
+    data$audience_geography <- audience$geography()$audience_geography
     dashboard_build_recommendations(data)
   })
   list(lifecycle = lifecycle, audience = audience, content = content, story = story)
