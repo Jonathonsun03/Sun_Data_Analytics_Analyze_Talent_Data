@@ -5,6 +5,7 @@ format:
     include-in-header:
       - ../branding.html
       - ../loading.html
+      - ../navigation.html
     orientation: rows
 server: shiny
 execute:
@@ -830,7 +831,7 @@ cat(
 
 dashboard_talents <- dashboard_unified_talent_catalog(dashboard_database_path)
 dashboard_companies <- dashboard_company_memberships(dashboard_talents)
-dashboard_session_access <- dashboard_access_context(
+dashboard_session_access <- dashboard_session_grants(
   session$request,
   dashboard_talents$talent_code
 )
@@ -838,6 +839,10 @@ dashboard_allowed_companies <- dashboard_companies %>%
   dplyr::filter(
     .data$talent_code %in% dashboard_session_access$allowed_talent_codes
   )
+
+if (!nrow(dashboard_allowed_companies)) {
+  session$onFlushed(function() dashboard_block(session), once = TRUE)
+}
 
 dashboard_live_talents <- dashboard_catalog_refresh(
   dashboard_talents,
@@ -1028,6 +1033,7 @@ dashboard_filters <- shiny::debounce(
   }),
   millis = 400
 )
+
 
 company_data_reactive <- reactive({
   filters <- dashboard_filters()
@@ -1249,9 +1255,12 @@ output$subscriptions_per_thousand_views <- company_render_ui(function() {
 })
 
 output$talent_summary <- company_render_ui(function() {
+  f <- dashboard_filters()
   dashboard_company_talent_summary(company_analytics_reactive()) %>%
     dplyr::mutate(
-      Talent = company_display_name(.data$talent_name),
+      Talent = dashboard_creator_cells(
+        .data$talent_code, company_display_name(.data$talent_name), c(f$start_date, f$end_date)
+      ),
       `Content Hours` = round(.data$`Content Hours`, 1)
     ) %>%
     dplyr::select(dplyr::all_of(c(
@@ -1262,7 +1271,7 @@ output$talent_summary <- company_render_ui(function() {
       "Video-Page Subscriptions",
       "Snapshot Date"
     ))) %>%
-    dashboard_datatable(page_length = 10)
+    DTSettings(filter = "none", scroll_x = TRUE, rownames = FALSE, escape = -1L)
 })
 
 output$content_type_performance <- company_render_ui(function() {

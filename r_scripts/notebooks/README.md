@@ -25,6 +25,11 @@ notebook sources.
 
 - `dashboards/`
   - interactive and published dashboard notebooks
+  - The five analytics dashboards include `dashboards/navigation.html`.
+    Deploy the portal Worker first, then re-render the dashboards with
+    this include and their matching R library. See the
+    [access audit and rollout](../lib/dashboard/README.md#contextual-navigation-and-access-audit).
+    Keep administration and static reports separate from customer navigation.
   - `dashboards/branding.html` places the dashboard title and logo together at
     the top right of the six Shiny dashboards and the standalone Talent report.
     The image embeds the website's `assets/logos/sda-logo-full.svg` so clients

@@ -306,7 +306,7 @@ dashboard_company_data_quality <- function(analytics) {
 
 dashboard_company_talent_summary <- function(analytics) {
   analytics %>%
-    dplyr::group_by(.data$talent_name) %>%
+    dplyr::group_by(.data$talent_code, .data$talent_name) %>%
     dplyr::summarise(
       `Videos / Streams` = dplyr::n_distinct(.data$`Video ID`),
       `Content Hours` = sum(.data$duration_seconds, na.rm = TRUE) / 3600,

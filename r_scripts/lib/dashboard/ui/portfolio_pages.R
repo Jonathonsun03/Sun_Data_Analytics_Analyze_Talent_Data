@@ -11,7 +11,7 @@ dash_ui_portfolio_overview <- function(input, output, history, dataset, colors, 
   })
 }
 
-dash_ui_portfolio_comparison <- function(input, output, history, talents, colors, info) {
+dash_ui_portfolio_comparison <- function(input, output, history, talents, colors, info, filters) {
   comparison <- shiny::reactive({
     metric <- info(input$rank_metric)
     results <- dash_metric_portfolio_comparison(history(), metric$metric, talents())
@@ -28,10 +28,11 @@ dash_ui_portfolio_comparison <- function(input, output, history, talents, colors
   output$comparison <- DT::renderDT({
     comparison() %>%
       dplyr::transmute(
-        Talent = talent, From = start, Through = snapshot_date,
+        Talent = dashboard_creator_cells(talent_code, talent, filters()$dates),
+        From = start, Through = snapshot_date,
         Initial = baseline, Latest = value, Change = gain, `Growth %` = growth, `Per day` = daily
       ) %>%
-      dash_ui_portfolio_table()
+      dash_ui_portfolio_table(escape = -1L)
   }, server = FALSE)
 }
 

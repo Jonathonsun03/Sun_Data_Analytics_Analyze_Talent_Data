@@ -45,7 +45,8 @@ dashboard_load_community_data <- function(
   minimum_messages = 1L,
   overlap_max_videos = 16L,
   backend = c("duckdb", "postgres"),
-  defer_details = FALSE
+  defer_details = FALSE,
+  video_id = NULL
 ) {
   backend <- match.arg(backend)
   con <- dash_data_community_reader(database_path, backend)
@@ -64,6 +65,11 @@ dashboard_load_community_data <- function(
     start_date = start_date,
     end_date = end_date
   )
+
+  if (!is.null(video_id)) {
+    available_videos <- available_videos[available_videos$video_id %in% video_id, ]
+    activity <- activity[activity$video_id %in% available_videos$video_id, ]
+  }
 
   if (nrow(activity) == 0L) {
     return(list(

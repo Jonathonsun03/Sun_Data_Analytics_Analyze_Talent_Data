@@ -100,9 +100,9 @@ dash_ui_portfolio_cards <- function(history, published) {
   )
 }
 
-dash_ui_portfolio_table <- function(data) {
+dash_ui_portfolio_table <- function(data, escape = TRUE) {
   widget <- DT::datatable(
-    data, rownames = FALSE, extensions = "Buttons",
+    data, rownames = FALSE, extensions = "Buttons", escape = escape,
     options = dt_default_options(scroll_x = TRUE, options = list(order = list()))
   )
   numeric_columns <- which(vapply(data, is.numeric, logical(1)))

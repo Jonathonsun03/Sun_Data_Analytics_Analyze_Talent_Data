@@ -6,6 +6,7 @@ format:
       - ../branding.html
       - ../talent_dashboard/presentation-controls.html
       - ../loading.html
+      - ../navigation.html
     orientation: rows
 server: shiny
 execute:
@@ -147,6 +148,7 @@ htmltools::tags$div(
 htmltools::attachDependencies(htmltools::tags$div(
   class = "community-overview",
   uiOutput("community_context", fill = FALSE),
+  uiOutput("stream_links", fill = FALSE),
   community_section(
     "Community Layers",
     uiOutput("community_segments"),
@@ -301,7 +303,7 @@ community_section(
 # Reload the catalog for each session so permissions are intersected with the
 # current active-talent catalog rather than process-startup state.
 community_talents <- dashboard_community_talent_catalog(community_database_path, community_backend)
-community_session_access <- dashboard_access_context(
+community_session_access <- dashboard_session_grants(
   session$request,
   community_talents$talent_code
 )
@@ -330,28 +332,11 @@ output$community_identity <- renderUI({
   )
 })
 
-session$onFlushed(function() {
-  if (length(community_allowed_choices) == 0L) {
-    updateSelectInput(
-      session,
-      inputId = "community_talent",
-      choices = c("No authorized talents" = ""),
-      selected = ""
-    )
-    return()
-  }
-
-  selected_code <- isolate(input$community_talent)
-  if (!dashboard_talent_is_authorized(selected_code, community_session_access)) {
-    selected_code <- unname(community_allowed_choices[[1]])
-  }
-  updateSelectInput(
-    session,
-    inputId = "community_talent",
-    choices = community_allowed_choices,
-    selected = selected_code
-  )
-}, once = TRUE)
+entry <- dashboard_navigation(
+  session, community_session_access, "community", community_allowed_choices,
+  input_id = "community_talent",
+  prepare = function(x) dashboard_stream_entry(x, community_database_path, community_backend)
+)
 
 output$community_data_coverage <- renderUI({
   req(community_session_access$authorized)
@@ -393,11 +378,14 @@ observe({
     return()
   }
 
+  dates <- c(selected$earliest_chat_date[[1]], selected$latest_chat_date[[1]])
+  link <- isolate(entry())
+  if (identical(link$code, input$community_talent) && length(link$dates)) dates <- link$dates
   updateDateRangeInput(
     session,
     inputId = "community_dates",
-    start = selected$earliest_chat_date[[1]],
-    end = selected$latest_chat_date[[1]],
+    start = dates[1],
+    end = dates[2],
     min = selected$earliest_chat_date[[1]],
     max = selected$latest_chat_date[[1]]
   )
@@ -418,6 +406,7 @@ community_scope_reactive <- eventReactive(
     req(dashboard_talent_is_authorized(input$community_talent, community_session_access))
 
     dates <- input$community_dates
+    video <- NULL
     if (!isTruthy(input$community_apply_filters)) {
       row <- match(input$community_talent, community_allowed_talents$talent_code)
       req(!is.na(row))
@@ -425,9 +414,13 @@ community_scope_reactive <- eventReactive(
         community_allowed_talents$earliest_chat_date[row],
         community_allowed_talents$latest_chat_date[row]
       )
+      if (identical(input$community_talent, entry()$code) && length(entry()$dates)) {
+        dates <- entry()$dates
+        video <- entry()$video
+      }
     }
     list(
-      talent_code = input$community_talent,
+      talent_code = input$community_talent, video = video,
       start_date = community_optional_date(dates, 1),
       end_date = community_optional_date(dates, 2),
       minimum_messages = max(1L, as.integer(input$community_minimum_messages))
@@ -452,7 +445,7 @@ community_data_reactive <- reactive({
         start_date = scope$start_date,
         end_date = scope$end_date,
         minimum_messages = scope$minimum_messages,
-        defer_details = TRUE
+        video_id = scope$video, defer_details = TRUE
       )
     )
     incProgress(0.85, detail = "Preparing community views")
@@ -480,6 +473,17 @@ community_stat <- function(label, value) {
   )
 }
 
+output$stream_links <- renderUI({
+  dashboard_stream_links(community_data_reactive(), community_scope_reactive())
+})
+
+output$stream_destination <- renderUI({
+  rows <- community_data_reactive()$available_videos
+  req(input$stream_destination_id %in% rows$video_id)
+  dashboard_link("video", community_scope_reactive()$talent_code,
+                 "Open selected stream in Video Analytics", input$stream_destination_id)
+})
+
 output$community_context <- renderUI({
   scope <- community_scope_reactive()
   summary <- community_data_reactive()$summary
@@ -491,8 +495,10 @@ output$community_context <- renderUI({
   } else {
     gsub("_", " ", selected$talent_name[[1]], fixed = TRUE)
   }
-  date_label <- paste(
-    if (is.null(scope$start_date)) "All available" else format(scope$start_date, "%b %Y"),
+  date_label <- if (!is.null(scope$video)) {
+    paste(entry()$title, format(scope$start_date), "· Apply filters to view all matching streams")
+  } else paste(
+    "Selected period", if (is.null(scope$start_date)) "All available" else format(scope$start_date, "%b %Y"),
     "–",
     if (is.null(scope$end_date)) "latest" else format(scope$end_date, "%b %Y")
   )
@@ -503,7 +509,7 @@ output$community_context <- renderUI({
       class = "community-summary__identity",
       htmltools::tags$span(class = "community-summary__eyebrow", "Talent"),
       htmltools::tags$h1(talent_name),
-      htmltools::tags$span(class = "community-summary__period", paste("Selected period", date_label))
+      htmltools::tags$span(class = "community-summary__period", date_label)
     ),
     htmltools::tags$dl(
       class = "community-summary__metrics",

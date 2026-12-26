@@ -7,6 +7,7 @@ format:
       - presentation-controls.html
       - laptop-layout.html
       - ../loading.html
+      - ../navigation.html
     orientation: rows
 server: shiny
 execute:
@@ -489,7 +490,7 @@ cat(
 # process-wide and can remain alive across multiple daily ingestions.
 dashboard_talents <- dash_data_creator_catalog(dashboard_database_path, dashboard_backend)
 
-dashboard_session_access <- dashboard_access_context(
+dashboard_session_access <- dashboard_session_grants(
   session$request,
   dashboard_talents$talent_code
 )
@@ -526,28 +527,9 @@ output$dashboard_identity <- renderUI({
   )
 })
 
-session$onFlushed(function() {
-  if (length(dashboard_allowed_talent_choices) == 0) {
-    updateSelectInput(
-      session,
-      inputId = "talent",
-      choices = c("No authorized talents" = ""),
-      selected = ""
-    )
-    return()
-  }
-
-  selected_code <- isolate(input$talent)
-  if (!dashboard_talent_is_authorized(selected_code, dashboard_session_access)) {
-    selected_code <- unname(dashboard_allowed_talent_choices[[1]])
-  }
-  updateSelectInput(
-    session,
-    inputId = "talent",
-    choices = dashboard_allowed_talent_choices,
-    selected = selected_code
-  )
-}, once = TRUE)
+entry <- dashboard_navigation(
+  session, dashboard_session_access, "creator", dashboard_allowed_talent_choices
+)
 
 output$dashboard_data_freshness <- renderUI({
   if (!dashboard_session_access$authorized || nrow(dashboard_allowed_talents) == 0) {
@@ -625,8 +607,11 @@ observe({
     talent_changed <- is.null(old_bounds) ||
       !identical(old_bounds$talent_code, new_bounds$talent_code)
     if (talent_changed || is.null(current_dates) || length(current_dates) < 2) {
-      selected_start <- new_bounds$min
-      selected_end <- new_bounds$max
+      bounds <- c(new_bounds$min, new_bounds$max)
+      if (is.null(old_bounds)) bounds <- dashboard_entry_dates(isolate(entry())$dates, bounds)
+      if (bounds[1] > bounds[2]) return(dashboard_block(session, "missing"))
+      selected_start <- bounds[1]
+      selected_end <- bounds[2]
     } else {
       selected_start <- max(as.Date(current_dates[[1]]), new_bounds$min, na.rm = TRUE)
       current_end <- as.Date(current_dates[[2]])
@@ -672,6 +657,10 @@ dashboard_data_reactive <- eventReactive(
         selected$earliest_analytics_snapshot_date[row],
         selected$latest_analytics_snapshot_date[row]
       )
+      if (identical(input$talent, entry()$code)) {
+        dates <- dashboard_entry_dates(entry()$dates, dates)
+        req(!isTRUE(dates[1] > dates[2]))
+      }
     }
     start_date <- dashboard_optional_input_date(dates, 1)
     end_date <- dashboard_optional_input_date(dates, 2)
@@ -736,7 +725,7 @@ output$overview_engagement_distribution <- dashboard_render_ui(function() {
   dashboard_content_engagement_plot(data, dashboard_talent_label(data))
 })
 output$overview_top_videos <- dashboard_render_ui(function() {
-  dashboard_top_videos_table(dashboard_data_reactive())
+  dashboard_video_table(dashboard_data_reactive())
 })
 
 output$creator_latest_views_age <- dashboard_render_plotly(function() {

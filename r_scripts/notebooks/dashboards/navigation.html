@@ -1,0 +1,138 @@
+<meta name="referrer" content="no-referrer">
+<style>
+#quarto-dashboard-header .sda-links {display:flex;flex-direction:column;line-height:1.25;font-size:.78rem}
+#quarto-dashboard-header .sda-links :is(a,button) {color:inherit;background:none;border:0;text-decoration:underline;text-align:right;padding:.15rem 0;white-space:nowrap}
+.sda-context {text-underline-offset:.16em;text-decoration:underline}
+.sda-context[data-locked]::after {content:" 🔒";font-size:.8em}
+.sda-creators {margin-block:.5rem}
+.sda-creators a {display:inline-block;padding:.25rem 0}
+body.sda-checking > :not(#sda-access) {visibility:hidden!important}
+#sda-access {max-width:min(28rem,94vw);color:var(--bs-body-color);background:var(--bs-body-bg);border:0;border-radius:.8rem;padding:1.6rem}
+#sda-access::backdrop {background:var(--bs-body-bg)}
+#sda-access[data-local]::backdrop {background:rgba(14,34,54,.55)}
+#sda-access h2 {font-size:1.45rem;margin-bottom:1rem}
+#sda-access button {margin-right:1rem}
+@media(max-width:767px){
+  #quarto-dashboard-header .navbar-brand-container {gap:.4rem;min-width:0}
+  #quarto-dashboard-header .navbar-title-text a {font-size:.94rem;white-space:normal}
+  #quarto-dashboard-header .dashboard-logo {display:none}
+  #quarto-dashboard-header .sda-links :is(a,button) {padding:.38rem 0}
+}
+</style>
+<template id="sda-access-template">
+  <dialog id="sda-access" aria-labelledby="sda-notice-title" aria-describedby="sda-notice-copy">
+    <small>Sun Data Analytics</small>
+    <h2 id="sda-notice-title"></h2><p id="sda-notice-copy"></p>
+    <button type="button" class="btn btn-primary"></button>
+    <a href="https://apps.sun-dataanalytics.com/">All applications</a>
+  </dialog>
+</template>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const brand = document.querySelector("#quarto-dashboard-header .navbar-brand-container");
+  document.body.append(document.querySelector("#sda-access-template").content.cloneNode(true));
+  const dialog = document.querySelector("#sda-access");
+  const action = dialog.querySelector("button");
+  const linked = new URLSearchParams(location.search).get("sda_from") === "results";
+  const controls = document.createElement("div");
+  controls.className = "sda-links";
+  const home = dialog.querySelector("a").cloneNode(true);
+  controls.append(home);
+  (brand || document.body).prepend(controls);
+  function goBack() {
+    window.close();
+    setTimeout(() => {
+      notice("return");
+    }, 250);
+  }
+  if (linked) {
+    const back = document.createElement("button");
+    back.type = "button";
+    back.textContent = "← Back to results";
+    back.onclick = goBack;
+    controls.prepend(back);
+  }
+  const messages = {
+    access: ["Access required", "Your account doesn’t have access to this page. Please contact your administrator to request access."],
+    missing: ["Selection unavailable", "This selection is unavailable. Return to your results or choose another application."],
+    retry: ["Temporarily unavailable", "We couldn't load this selection. Please try again."],
+    login: ["Sign in again", "Your session could not be verified. Sign in through All applications."],
+    return: ["Return to your results", "Select your previous browser tab to continue where you left off."]
+  };
+  let blocked = false;
+  function notice(reason, local = false) {
+    if (blocked && local) return;
+    const [heading, copy] = messages[reason] || messages.access;
+    dialog.toggleAttribute("data-local", local);
+    dialog.querySelector("h2").textContent = heading;
+    dialog.querySelector("p").textContent = copy;
+    if (!local) {
+      blocked = true;
+      document.body.classList.add("sda-checking");
+    }
+    action.hidden = !local && (reason === "return" || (!linked && reason !== "retry"));
+    action.textContent = local ? "Return to results" : reason === "retry" ? "Retry" : "Back to results";
+    action.onclick = local ? () => dialog.close() : reason === "retry" ? () => location.reload() : goBack;
+    dialog.oncancel = e => { if (!local) e.preventDefault(); };
+    if (!dialog.open) dialog.showModal();
+  }
+  window.Shiny?.addCustomMessageHandler("sda-block", reason => notice(reason));
+  document.addEventListener("click", e => {
+    if (e.target.closest("a.sda-context[data-locked]")) {
+      e.preventDefault();
+      notice("access", true);
+    }
+  });
+
+  // Only the three public product hosts use the launcher Worker.
+  const products = {creator:"youtube-analytics",video:"video-analytics",community:"community-analytics"};
+  if (!["yt","video","comm"].some(prefix => location.hostname === prefix+"-dashboard.sun-dataanalytics.com")) return;
+  let grants, identity, generation = 0;
+  function decorate(anchor) {
+    if (!grants) return;
+    const allowed = grants[products[anchor.dataset.product]] || [];
+    const locked = !allowed.includes(anchor.dataset.talent);
+    anchor.toggleAttribute("data-locked", locked);
+    anchor.title = locked ? "Access required. Contact your administrator." : "Open in a new tab";
+    anchor.setAttribute("aria-label", anchor.textContent + ". " + anchor.title);
+  }
+  new MutationObserver(records => {
+    for (const record of records) for (const node of record.addedNodes) {
+      if (node.nodeType !== 1) continue;
+      if (node.matches("a.sda-context")) decorate(node);
+      node.querySelectorAll("a.sda-context").forEach(decorate);
+    }
+  }).observe(document.body, {childList:true, subtree:true});
+
+  async function refresh() {
+    const current = ++generation;
+    try {
+      const response = await fetch("/_sda/navigation", {
+        cache:"no-store", redirect:"manual", signal:AbortSignal.timeout(12000)
+      });
+      if (current !== generation || blocked) return;
+      if (response.status === 403) return notice("access");
+      if (response.status === 401 || response.type === "opaqueredirect") return notice("login");
+      if (!response.ok) throw Error();
+      const data = await response.json();
+      if (current !== generation || blocked) return;
+      const next = JSON.stringify([data.email,data.talentCodes]);
+      if (identity && identity !== next) return location.reload();
+      identity = next;
+      grants = data.grants;
+      document.querySelectorAll("a.sda-context").forEach(decorate);
+      document.body.classList.remove("sda-checking");
+    } catch {
+      if (current === generation) notice("retry");
+    }
+  }
+  refresh();
+  document.addEventListener("visibilitychange", () => {
+    if (blocked) return;
+    if (document.hidden) {
+      ++generation;
+      document.body.classList.add("sda-checking");
+    } else refresh();
+  });
+});
+</script>

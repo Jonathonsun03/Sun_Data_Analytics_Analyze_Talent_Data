@@ -176,6 +176,72 @@ selected daily snapshot, and the overview performance chart retains its
 original monthly aggregation. Video publication dates do not control the
 dashboard date window.
 
+## Contextual navigation and access audit
+
+The existing [Applications portal](https://apps.sun-dataanalytics.com/)
+remains Home. The header includes All applications. Links open a new tab
+without an opener or a referrer. Back to results closes the child tab. If
+the browser prevents closing, switch to the original tab. That tab retains
+its Shiny session, filters, table state and scroll position. Closing it,
+losing the session or reloading it can lose that state. Browser Back follows
+the current tab's own history.
+
+| Surface | Access check | Contextual action |
+| --- | --- | --- |
+| YouTube Analytics | Worker product grant and active creator | Top Videos title opens Video Analytics with snapshot dates |
+| Video Analytics | Worker product grant, creator and exact video in the authorized catalog | Open Creator overview or explore a live stream in Community |
+| Community Analytics | Worker product grant, active creator and available live video for a stream link | Open a stream in Video Analytics from Overview |
+| Company | Trusted headers and explicit company membership | Overview talent summary links to Creator |
+| Portfolio | Trusted headers and applied subset of assigned active creators | Talent Comparison table links to Creator |
+| Administration | Internal proxy and operator controls | No customer link |
+
+The portal Worker currently maps only the three public analytics products.
+Keep Company and Portfolio behind their existing trusted routes. Check
+their upstream product restrictions separately before exposing them to
+another company. Do not map a company identity to an unrestricted roster.
+Access is scoped by product and talent. Individual tabs inherit their product
+access. Subscription tiers and individual paid tabs are outside this change.
+
+`auth/navigation.R` builds fixed HTTPS links. The destination treats
+`sda_talent`, `sda_video`, `sda_start` and `sda_end` as untrusted selectors.
+`sda_from=results` controls the return button only. Keep names, permissions,
+credentials and free-text filters out of URLs. IDs and dates can appear
+in browser history and request logs. Missing grants, invalid links and
+unavailable videos must never redirect to the first available creator or
+video. Snapshot dates are intersected with coverage. Community resolves
+the selected stream's own calendar day and filters activity and available
+videos by ID before computing metrics. Apply expands to the selected stream
+dates. A stream date is never used as a snapshot filter.
+
+On the three mapped hosts, `navigation.html` requests `/_sda/navigation` on
+load and return. Lock hints are for display. Each destination must validate
+access independently, including direct bookmarks. The Worker verifies new
+HTTP requests and WebSocket handshakes. Rechecking on return does not revoke
+an already open socket in real time. End active sessions for an immediate
+revocation. A Cloudflare Access denial before the Worker uses Cloudflare's
+own page.
+
+### Deployment and launch checks
+
+1. Preserve the current Worker version, dashboard sources and rendered HTML.
+   Deploy the portal Worker from the reviewed navigation release first.
+   Verify authenticated, no-store navigation responses on all three hosts.
+   Publishing the portal website alone does not deploy this Worker.
+2. Ship `load.R`, `auth/navigation.R`, `data/viewer_activity.R`,
+   `metrics/company.R`, `ui/{portfolio,portfolio_pages}.R`, the shared
+   `navigation.html` and the five updated QMDs as a matched set. Re-render
+   through each service and verify the public links. No SQL migration.
+3. Run `TZ=UTC Rscript --vanilla r_scripts/tests/test_dashboard_navigation.R`
+   and the access, cache, snapshot, individual video and Creator bundle tests.
+   In authenticated staging check a single product, multiple products with
+   disjoint creators, a second company, a missing record, disabled access,
+   expired sign-in and a service outage. Confirm no cross-company data in
+   charts, downloads, transcripts or errors. Test desktop and phone widths,
+   a sorted second page, exact video selection, two streams on one date,
+   changed access on return, keyboard activation and the portal link.
+4. For rollback restore the dashboard files and renders before reverting
+   the Worker. Preserve Access rules and current grants.
+
 ## Company dashboards
 
 Company-level dashboards reuse the creator dashboard's snapshot

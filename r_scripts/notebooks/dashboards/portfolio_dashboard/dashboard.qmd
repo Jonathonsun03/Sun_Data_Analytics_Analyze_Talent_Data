@@ -6,6 +6,7 @@ format:
       - ../branding.html
       - ../talent_dashboard/presentation-controls.html
       - ../loading.html
+      - ../navigation.html
     orientation: rows
 server: shiny
 execute:
@@ -186,6 +187,9 @@ DT::DTOutput("content_table")
 #| include: false
 database <- dashboard_client_database()
 portfolio <- dash_ui_portfolio_session(input, output, session, database)
+if (!isTRUE(portfolio$access$authorized)) {
+  session$onFlushed(function() dashboard_block(session), once = TRUE)
+}
 talents <- reactive(portfolio$filters()$talents)
 history_cache <- dashboard_session_cache(database)
 content_cache <- dashboard_session_cache(database)
@@ -213,7 +217,7 @@ history <- reactive(with_names(dataset()$history))
 content <- reactive(with_names(load_selection(TRUE)))
 colors <- portfolio$colors
 dash_ui_portfolio_overview(input, output, history, dataset, colors, metric_info)
-dash_ui_portfolio_comparison(input, output, history, talents, colors, metric_info)
+dash_ui_portfolio_comparison(input, output, history, talents, colors, metric_info, portfolio$filters)
 dash_ui_portfolio_growth(input, output, history, talents, colors, metric_info)
 dash_ui_portfolio_builder(input, output, history, colors, metric_info)
 dash_ui_portfolio_content(input, output, content, colors)

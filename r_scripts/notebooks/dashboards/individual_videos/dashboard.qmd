@@ -6,6 +6,7 @@ format:
       - ../branding.html
       - ../talent_dashboard/presentation-controls.html
       - ../loading.html
+      - ../navigation.html
     orientation: rows
 server: shiny
 execute:
@@ -331,7 +332,7 @@ helpText(
 
 # Performance
 
-This page follows one selected metric across the video's observed analytics history.
+`r uiOutput("related_analytics", inline = TRUE)`
 
 ## Row {height=16%}
 
@@ -481,7 +482,7 @@ htmltools::div(
 #| include: false
 
 dashboard_talents <- dashboard_unified_talent_catalog(dashboard_database_path)
-dashboard_session_access <- dashboard_access_context(
+dashboard_session_access <- dashboard_session_grants(
   session$request,
   dashboard_talents$talent_code
 )
@@ -505,28 +506,9 @@ output$dashboard_identity <- renderUI({
   )
 })
 
-session$onFlushed(function() {
-  if (length(dashboard_allowed_talent_choices) == 0) {
-    updateSelectInput(
-      session,
-      inputId = "talent",
-      choices = c("No authorized talents" = ""),
-      selected = ""
-    )
-    return()
-  }
-
-  selected_code <- isolate(input$talent)
-  if (!dashboard_talent_is_authorized(selected_code, dashboard_session_access)) {
-    selected_code <- unname(dashboard_allowed_talent_choices[[1]])
-  }
-  updateSelectInput(
-    session,
-    inputId = "talent",
-    choices = dashboard_allowed_talent_choices,
-    selected = selected_code
-  )
-}, once = TRUE)
+entry <- dashboard_navigation(
+  session, dashboard_session_access, "video", dashboard_allowed_talent_choices
+)
 
 authorized_video_catalog <- reactive({
   req(dashboard_session_access$authorized)
@@ -537,11 +519,15 @@ authorized_video_catalog <- reactive({
   )
 })
 
+initial_video <- reactiveVal(TRUE)
 observeEvent(authorized_video_catalog(), {
   choices <- dashboard_individual_video_choices(authorized_video_catalog())
+  requested <- if (initial_video() && identical(entry()$code, input$talent)) entry()$video
+  initial_video(FALSE)
+  if (!is.null(requested) && !requested %in% choices) return(dashboard_block(session, "missing"))
+  if (is.null(requested)) requested <- if (length(choices)) unname(choices[[1]]) else character()
   updateSelectizeInput(
-    session, "video", choices = choices,
-    selected = if (length(choices)) unname(choices[[1]]) else character(),
+    session, "video", choices = choices, selected = requested,
     server = TRUE
   )
 })
@@ -564,11 +550,16 @@ observeEvent(
       !is.na(selected$first_snapshot_date[[1]]),
       !is.na(selected$latest_snapshot_date[[1]])
     )
+    bounds <- c(selected$first_snapshot_date[[1]], selected$latest_snapshot_date[[1]])
+    if (identical(entry()$code, input$talent) && identical(entry()$video, input$video)) {
+      bounds <- dashboard_entry_dates(entry()$dates, bounds)
+      if (bounds[1] > bounds[2]) return(dashboard_block(session, "missing"))
+    }
     updateDateRangeInput(
       session,
       inputId = "snapshot_dates",
-      start = selected$first_snapshot_date[[1]],
-      end = selected$latest_snapshot_date[[1]],
+      start = bounds[1],
+      end = bounds[2],
       min = selected$first_snapshot_date[[1]],
       max = selected$latest_snapshot_date[[1]]
     )
@@ -778,6 +769,18 @@ output$video_data_freshness <- renderUI({
     htmltools::tags$small(
       paste(scales::comma(selected$snapshot_count[[1]]), "daily snapshots available")
     )
+  )
+})
+
+output$related_analytics <- renderUI({
+  selected <- selected_video_row()
+  htmltools::tagList(
+    dashboard_link("creator", input$talent, "Creator overview", dates = input$snapshot_dates),
+    if (isTRUE(selected$content_type[[1]] == "live")) {
+      htmltools::tagList(" · ", dashboard_link(
+        "community", input$talent, "Explore this stream’s chat", input$video
+      ))
+    }
   )
 })
 
