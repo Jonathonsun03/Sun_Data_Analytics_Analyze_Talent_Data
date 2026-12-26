@@ -634,7 +634,9 @@
     shell.append(controls, chart);
     element.append(shell);
 
+    let lastSelection;
     function update(selected) {
+      lastSelection = selected;
       status.textContent = `${selected.size} video${selected.size === 1 ? "" : "s"} compared`;
       if (selected.size === 0) {
         chart.replaceChildren();
@@ -646,10 +648,12 @@
       }
       global.SunDataCommunity.renderOverlap(chart, buildOverlap(data, selected), {
         height: settings.height,
+        width: settings.responsive ? chart.clientWidth : undefined,
         showVideoPicker: false
       });
     }
 
+    if (settings.responsive) global.SunDataLayout.watch(chart, () => update(lastSelection));
     const picker = createCatalogPicker(data.videos, startingIds, {
       maxSelected: settings.maxSelected,
       summaryPrefix: "Compare",

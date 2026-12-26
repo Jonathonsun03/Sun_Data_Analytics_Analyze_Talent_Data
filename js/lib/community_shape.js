@@ -22,6 +22,10 @@
     tooltip.className = "sd-community-chart__tooltip";
     tooltip.setAttribute("role", "tooltip");
     element.append(tooltip);
+    svg.on("click", event => {
+      if (event.target.matches("rect")) event.target.dispatchEvent(new MouseEvent("mouseenter", event));
+      else hideTooltip(tooltip);
+    });
     return { svg, tooltip };
   }
 
@@ -33,6 +37,14 @@
       row.textContent = line;
       tooltip.append(row);
     });
+    if (tooltip.closest(".community-analysis-section")) {
+      const box = tooltip.parentElement.getBoundingClientRect();
+      const left = Math.max(0, Math.min(event.clientX - box.left, box.width - tooltip.offsetWidth));
+      tooltip.style.left = left + tooltip.parentElement.scrollLeft + "px";
+      tooltip.style.top = Math.max(0, event.clientY - box.top - tooltip.offsetHeight - 8) + "px";
+      tooltip.style.visibility = "visible";
+      return;
+    }
     tooltip.style.left = `${event.offsetX}px`;
     tooltip.style.top = `${event.offsetY}px`;
     tooltip.style.visibility = "visible";
@@ -133,7 +145,8 @@
 
   function renderSegments(element, data, options) {
     const settings = Object.assign({ height: 310 }, options || {});
-    const width = 1000;
+    const width = settings.width || 1000;
+    const narrow = width < 600;
     const height = Number(settings.height) || 310;
     const rows = (data.rows || []).slice().sort((a, b) => Number(a.order) - Number(b.order));
     const { svg, tooltip } = createSurface(
@@ -142,7 +155,9 @@
       height,
       "Community layers showing chatter counts and message share"
     );
-    const margin = { top: 20, right: 190, bottom: 52, left: 125 };
+    const margin = narrow
+      ? { top: 24, right: 12, bottom: 52, left: 8 }
+      : { top: 20, right: 208, bottom: 52, left: 100 };
     const innerWidth = width - margin.left - margin.right;
     const innerHeight = height - margin.top - margin.bottom;
     const chart = svg.append("g").attr("transform", `translate(${margin.left},${margin.top})`);
@@ -151,19 +166,20 @@
     const y = global.d3.scaleBand()
       .domain(rows.map((row) => row.segment))
       .range([0, innerHeight])
-      .padding(0.24);
+      .padding(narrow ? 0.54 : 0.24);
 
     chart.append("g")
       .attr("class", "sd-community-chart__grid")
-      .call(global.d3.axisBottom(x).ticks(6).tickSize(innerHeight).tickFormat(""));
+      .call(global.d3.axisBottom(x).ticks(narrow ? 3 : 6).tickSize(innerHeight).tickFormat(""));
     chart.append("g")
       .attr("class", "sd-community-chart__axis")
+      .attr("display", narrow ? "none" : null)
       .call(global.d3.axisLeft(y).tickSize(0))
       .call((axis) => axis.select(".domain").remove());
     chart.append("g")
       .attr("class", "sd-community-chart__axis")
       .attr("transform", `translate(0,${innerHeight})`)
-      .call(global.d3.axisBottom(x).ticks(6).tickFormat(compactNumber));
+      .call(global.d3.axisBottom(x).ticks(narrow ? 3 : 6).tickFormat(compactNumber));
 
     chart.selectAll("rect.sd-community-chart__bar")
       .data(rows)
@@ -174,7 +190,7 @@
       .attr("width", (row) => x(Number(row.chatters)))
       .attr("height", y.bandwidth())
       .attr("rx", 5)
-      .attr("fill", (row) => SEGMENT_COLORS[row.segment] || "#64748b")
+      .attr("fill", (row) => data.colors?.[row.segment] || SEGMENT_COLORS[row.segment] || "#64748b")
       .on("mouseenter", function (event, row) {
         showTooltip(tooltip, event, [
           row.segment,
@@ -195,9 +211,9 @@
       .data(rows)
       .join("text")
       .attr("class", "sd-community-chart__bar-label")
-      .attr("x", (row) => x(Number(row.chatters)) + 9)
-      .attr("y", (row) => y(row.segment) + y.bandwidth() / 2 + 4)
-      .text((row) => `${Number(row.chatters).toLocaleString()} · ${percent(row.message_share)} of messages`);
+      .attr("x", (row) => narrow ? 0 : x(Number(row.chatters)) + 9)
+      .attr("y", (row) => y(row.segment) + (narrow ? -5 : y.bandwidth() / 2 + 4))
+      .text((row) => `${narrow ? row.segment + " · " : ""}${Number(row.chatters).toLocaleString()} · ${percent(row.message_share)} of messages`);
 
     svg.append("text")
       .attr("class", "sd-community-chart__axis-title")
@@ -209,7 +225,7 @@
 
   function renderLandscape(element, data, options) {
     const settings = Object.assign({ height: 430 }, options || {});
-    const width = 900;
+    const width = settings.width || 900;
     const height = Number(settings.height) || 430;
     const cells = data.cells || [];
     const breadth = data.breadth || [];
@@ -220,7 +236,9 @@
       height,
       "Engagement landscape showing chatter counts by stream breadth and message intensity"
     );
-    const margin = { top: 20, right: 100, bottom: 75, left: 120 };
+    const margin = width < 600
+      ? { top: 12, right: 4, bottom: 52, left: 78 }
+      : { top: 20, right: 32, bottom: 60, left: 100 };
     const innerWidth = width - margin.left - margin.right;
     const innerHeight = height - margin.top - margin.bottom;
     const chart = svg.append("g").attr("transform", `translate(${margin.left},${margin.top})`);
@@ -260,7 +278,8 @@
       .attr("y", (cell) => y(cell.intensity_band) + y.bandwidth() / 2 + 5)
       .attr("text-anchor", "middle")
       .classed("sd-community-chart__cell-label--light", (cell) => Number(cell.chatters) > maximum * 0.38)
-      .text((cell) => Number(cell.chatters).toLocaleString());
+      .text((cell) => x.bandwidth() < 58 ? compactNumber(cell.chatters) : Number(cell.chatters).toLocaleString());
+    if (settings.width) global.SunDataLayout.legend(element, `Chatters · 0 to ${maximum.toLocaleString()}`);
 
     chart.append("g")
       .attr("class", "sd-community-chart__axis")
@@ -288,8 +307,12 @@
 
   function renderOverlap(element, data, options) {
     const settings = Object.assign({ height: 720 }, options || {});
-    const width = 1000;
-    const height = Number(settings.height) || 720;
+    const narrow = settings.width < 600;
+    const labelSpace = narrow ? 85 : 220;
+    const width = settings.width ? Math.max(settings.width, labelSpace + 14 + data.videos.length * 24) : 1000;
+    const height = settings.width
+      ? Math.min(width, Math.max(settings.height, labelSpace + 38 + data.videos.length * 24))
+      : Number(settings.height) || 720;
     const videos = (data.videos || []).slice().sort((a, b) => Number(a.order) - Number(b.order));
     const cells = data.cells || [];
     const ids = videos.map((video) => video.id);
@@ -308,14 +331,22 @@
       });
       element.insertBefore(videoPicker, element.firstChild);
     }
-    const margin = { top: 24, right: 30, bottom: 220, left: 220 };
+    if (settings.width) {
+      svg.style("width", width + "px");
+      global.SunDataLayout.legend(element, "Shared audience · darker blue means higher similarity");
+    }
+    const margin = { top: 18, right: 14, bottom: labelSpace, left: labelSpace };
     const size = Math.min(width - margin.left - margin.right, height - margin.top - margin.bottom);
     const chart = svg.append("g").attr("transform", `translate(${margin.left},${margin.top})`);
+    if (settings.width) {
+      const offset = Math.max(0, (width - margin.left - margin.right - size) / 2);
+      chart.attr("transform", `translate(${margin.left + offset},${margin.top})`);
+    }
     const x = global.d3.scaleBand().domain(ids).range([0, size]).padding(0.035);
     const y = global.d3.scaleBand().domain(ids).range([0, size]).padding(0.035);
     const offDiagonal = cells.filter((cell) => cell.row_id !== cell.column_id);
     const maximum = global.d3.max(offDiagonal, (cell) => Number(cell.similarity)) || 1;
-    const color = global.d3.scaleSequential([0, maximum], global.d3.interpolatePurples);
+    const color = global.d3.scaleSequential([0, maximum], settings.width ? global.d3.interpolateBlues : global.d3.interpolatePurples);
 
     const matrixCells = chart.selectAll("rect")
       .data(cells)
@@ -361,6 +392,11 @@
       .attr("dx", "-0.65em")
       .attr("dy", "0.2em");
 
+    if (settings.width) {
+      global.SunDataLayout.fit(rowAxis.selectAll("text"), labelSpace - 8);
+      global.SunDataLayout.fit(columnAxis, labelSpace - 8);
+    }
+
     function applyVideoSelection() {
       if (!matrixCells || !rowAxis || !columnAxis) return;
       matrixCells.classed(
@@ -379,8 +415,8 @@
   }
 
   global.SunDataCommunity = Object.assign(global.SunDataCommunity || {}, {
-    renderSegments,
-    renderLandscape,
+    renderSegments: (...args) => global.SunDataLayout.shape(renderSegments, ...args),
+    renderLandscape: (...args) => global.SunDataLayout.shape(renderLandscape, ...args),
     renderOverlap
   });
 }(window));

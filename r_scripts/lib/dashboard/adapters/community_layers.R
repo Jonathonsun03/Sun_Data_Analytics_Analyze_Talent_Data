@@ -1,6 +1,13 @@
 # Plotly adapter for aggregate community-layer attendance.
 
-dashboard_community_layer_sankey <- function(flow) {
+dashboard_layer_colors <- function() {
+  c(
+    "Drop-in" = "#94a3b8", "Returning" = "#38bdf8",
+    "Regular" = "#6366f1", "Core" = "#8b5cf6"
+  )
+}
+
+dashboard_community_layer_sankey <- function(flow, stage = "full") {
   if (nrow(flow) == 0L) return(NULL)
   layers <- intersect(c("Drop-in", "Returning", "Regular", "Core"), unique(flow$layer))
   topics <- unique(flow$flow_topic)
@@ -11,10 +18,7 @@ dashboard_community_layer_sankey <- function(flow) {
   ids <- c(paste0("layer:", layers), paste0("topic:", topics),
            paste0("tag:", tag_keys$id), paste0("stream:", streams))
   labels <- c(layers, topics, tag_keys$flow_tag, streams)
-  colors <- c(
-    "Drop-in" = "#94a3b8", "Returning" = "#38bdf8",
-    "Regular" = "#6366f1", "Core" = "#8b5cf6"
-  )
+  colors <- dashboard_layer_colors()
   node_colors <- c(
     unname(colors[layers]), rep("#3478c7", length(topics)),
     rep("#80a8d2", nrow(tag_keys)), rep("#cbd5e1", length(streams))
@@ -43,7 +47,19 @@ dashboard_community_layer_sankey <- function(flow) {
       target = match(paste0("stream:", .data$flow_stream), ids) - 1L,
       value = .data$value, color = "#b7cde4"
     )
-  links <- dplyr::bind_rows(layer_links, topic_links, tag_links)
+  links <- switch(
+    stage,
+    full = dplyr::bind_rows(layer_links, topic_links, tag_links),
+    layers = layer_links,
+    topics = topic_links,
+    tags = tag_links,
+    stop("Unknown community flow stage.")
+  )
+  used <- sort(unique(c(links$source, links$target)))
+  links$source <- match(links$source, used) - 1L
+  links$target <- match(links$target, used) - 1L
+  labels <- labels[used + 1L]
+  node_colors <- node_colors[used + 1L]
 
   widget <- plotly::plot_ly(
     type = "sankey", arrangement = "snap",
@@ -56,7 +72,7 @@ dashboard_community_layer_sankey <- function(flow) {
   ) %>%
     plotly::layout(
       margin = list(l = 10, r = 20, t = 20, b = 20),
-      font = list(family = "Arial, sans-serif", size = 11, color = "#101f39")
+      font = list(family = "Aptos, Inter, Montserrat, Avenir Next, Helvetica Neue, Arial, sans-serif", size = 12, color = "#101f39")
     )
   # Modern browsers provide typed arrays; the legacy polyfill expects GLOBAL.
   widget$dependencies <- Filter(

@@ -325,7 +325,7 @@ body {
 .community-analysis-section__header h2 {
   margin: 0;
   color: var(--sda-navy);
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 720;
   line-height: 1.25;
 }
@@ -387,7 +387,7 @@ body {
 .community-participation-section .sd-heatmap__frame svg {
   display: block;
   width: 100%;
-  min-width: 620px;
+  min-width: 0;
   max-width: none;
   height: auto;
 }
@@ -451,4 +451,113 @@ body {
     padding: var(--sda-space-3);
   }
 
+}
+
+.community-analysis-section {
+  container-type: inline-size;
+  min-width: 0;
+  font-family: var(--sda-sans);
+}
+
+.community-analysis-section .sd-community-chart,
+.community-stage-frame,
+.community-analysis-section .datatables {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.community-stage-frame[data-stage="full"] #community_layer_flow {
+  min-width: 840px;
+}
+
+.community-analysis-section .sd-community-chart__tooltip {
+  transform: none;
+  max-width: min(24rem, 95%);
+  overflow-wrap: anywhere;
+}
+
+.community-analysis-section :is(.sd-video-explorer, .sd-community-chart) svg text {
+  font-family: var(--sda-sans);
+  font-size: 12px;
+}
+
+.community-analysis-section :is(.sd-relationship-view__heading, .sd-community-chart__axis-title) {
+  fill: var(--sda-navy);
+  font-weight: 600;
+}
+
+.community-analysis-section .sd-community-chart__grid {
+  color: var(--sda-soft-line);
+}
+
+.community-analysis-section .sd-video-picker {
+  position: static;
+}
+
+.community-analysis-section :is(.sd-video-picker__panel, .sd-chatter-picker__panel) {
+  left: 0;
+  transform: none;
+  width: 100%;
+  min-width: 0;
+  overflow: auto;
+  max-height: 70vh;
+}
+
+.community-analysis-section :is(.sd-video-picker__summary, .sd-video-explorer__select) {
+  min-height: 40px;
+}
+
+.sd-chart-legend, .sd-chart-detail,
+.community-analysis-section .recalculating::before {
+  display: block;
+  font-size: 13px;
+  color: var(--sda-muted);
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+
+.sd-chart-detail:empty { display: none; }
+
+.sd-chart-legend::before {
+  content: "";
+  display: inline-block;
+  width: 64px;
+  height: 10px;
+  margin-right: 8px;
+  background: linear-gradient(to right, #f7fbff, #6baed6, #08306b);
+}
+
+.community-analysis-section .recalculating::before { content: "Loading chart…"; }
+
+@container (max-width: 999px) {
+  .community-analysis-section .sd-chatter-picker__filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 599px) {
+  .community-analysis-section .sd-video-explorer__controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .community-analysis-section :is(.sd-video-picker__panel, .sd-chatter-picker__panel) {
+    position: static;
+    box-shadow: none;
+  }
+
+  .community-analysis-section .sd-video-explorer__select-label {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .community-analysis-section :is(.sd-video-explorer__select, .shiny-input-container) {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .community-analysis-section .sd-video-picker__filters {
+    align-items: stretch;
+    flex-direction: column;
+  }
 }
