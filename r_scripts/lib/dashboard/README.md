@@ -35,6 +35,15 @@ Check that the dates change immediately and plots refresh only on Apply.
 - `data/snapshot_queries.R` selects the latest eligible date for analytics
   and monetary rows independently, after the catalog joins. A video absent
   from that date stays absent. Overview also reads title classifications.
+  For PostgreSQL, `dashboard_postgres_latest()` in `data/postgres.R` first
+  probes the maximum day in the bounded source using the talent and date
+  index. If no rows survive the catalog joins it retries with the maximum
+  joined day in the same repeatable-read transaction. Demographics keep
+  the joined query. No data is cached between sessions or Apply events.
+  To validate, compare ordered rows against the joined query for full,
+  bounded, single-day and empty ranges, including different source dates.
+  Time the first visit, a second visit and Apply separately. Wait for the
+  four values, both plots, populated table and cleared loading indicator.
 - `dashboard_creator_tabs()` creates session-local Shiny reactives. Creator
   Performance and topic longevity share one lifecycle calculation. The
   selected history includes the first, last and preceding observations per

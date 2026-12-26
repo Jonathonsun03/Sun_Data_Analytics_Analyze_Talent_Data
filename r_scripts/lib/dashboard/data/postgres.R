@@ -74,3 +74,34 @@ dashboard_client_database <- function(backend = dashboard_client_backend()) {
   if (backend == "postgres") return(structure("PostgreSQL", class = "dashboard_postgres"))
   dashboard_resolve_database_path()
 }
+
+# Probe the indexed day before joining wide rows. The caller holds the same
+# repeatable-read snapshot for the probe, fallback and title classifications.
+dashboard_postgres_latest <- function(con, query, source_table, params, bounds) {
+  order_by <- 'ORDER BY "Video ID" COLLATE "C"'
+  if (is.null(source_table)) {
+    # Demographics use the joined date directly.
+    order_by <- paste0(order_by, ', "Viewer Age", "Viewer Gender"')
+  } else {
+    source_table <- match.arg(source_table, c(
+      "clean.video_analytics_snapshots", "clean.video_monetary_snapshots"
+    ))
+    day <- paste("SELECT MAX(snapshot_date) FROM", source_table, "WHERE talent_code = ?", bounds)
+    rows <- lakehouse_bound_query(
+      con,
+      paste("SELECT * FROM (", query, "AND snapshot_date = (", day, ")) AS latest", order_by),
+      params = c(params, params)
+    )
+    if (nrow(rows)) return(rows)
+  }
+
+  # An orphan-only day must not hide an earlier eligible snapshot.
+  lakehouse_bound_query(
+    con,
+    paste(
+      "WITH eligible AS (", query, ") SELECT * FROM eligible",
+      "WHERE date = (SELECT MAX(date) FROM eligible)", order_by
+    ),
+    params = params
+  )
+}

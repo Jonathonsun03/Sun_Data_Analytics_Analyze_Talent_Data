@@ -12,38 +12,67 @@
   }
 }
 
-/* Quarto sets proportional grid tracks inline. Let these pages scroll
-   on narrow or short screens while keeping navigation and filters in place. */
-@media (min-width: 769px) and ((max-width: 1439px) or (max-height: 850px)) {
-  :is(#overview, #creator-performance, #content-strategy, #publishing-schedule, #audience).dashboard-page {
-    overflow-y: auto;
-  }
+/* Use the space left after opening filters. Avoid a three-plus-one row. */
+#overview {
+  container-type: inline-size;
+  overflow-y: auto;
+}
 
-  :is(#overview, #creator-performance, #content-strategy, #publishing-schedule, #audience) > .bslib-grid {
+#overview > .bslib-grid > .bslib-grid:nth-child(2) {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  grid-auto-rows: minmax(9rem, auto) !important;
+}
+
+@container (max-width: 58rem) {
+  #overview > .bslib-grid > .bslib-grid:nth-child(2) {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@container (max-width: 18rem) {
+  #overview > .bslib-grid > .bslib-grid:nth-child(2) {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+:is(#overview, #content-strategy) > .bslib-grid > :first-child,
+#overview > .bslib-grid > .bslib-grid:nth-child(2) .card {
+  min-height: 0;
+}
+
+#overview > .bslib-grid > :first-child > .card-body {
+  padding-block: 0.5rem;
+}
+
+#overview > .bslib-grid > :first-child p {
+  margin: 0;
+}
+
+/* Quarto already labels these boxes in the presentation header. */
+#overview .card[data-title] .value-box-title {
+  display: none;
+}
+
+#overview .value-box-area {
+  padding: 0.5rem;
+  min-width: 0;
+}
+
+#overview .value-box-value {
+  font-size: clamp(1rem, 3.1cqi, 2rem);
+  overflow-wrap: anywhere;
+}
+
+#overview .card:has(.datatables) > .card-body {
+  overflow: auto;
+}
+
+@media (max-width: 1439px), (max-height: 900px) {
+  #overview > .bslib-grid {
     grid-template-rows: minmax(3rem, max-content) !important;
     grid-auto-rows: max-content;
     align-content: start;
     padding-bottom: 1rem;
-  }
-
-  :is(#overview, #creator-performance, #content-strategy, #publishing-schedule, #audience) > .bslib-grid > .card:first-child > .card-body {
-    padding-block: 0.5rem;
-  }
-
-  /* Leave room for three age panels and the map's playback controls. */
-  #audience > .bslib-grid > .bslib-grid:nth-child(2) {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 34rem), 1fr)) !important;
-    grid-auto-rows: 34rem !important;
-  }
-
-  #audience > .bslib-grid > .bslib-grid:last-child {
-    grid-auto-rows: 22rem !important;
-  }
-
-  /* Overview rows follow the introduction: metrics, plots, top videos. */
-  #overview > .bslib-grid > .bslib-grid:nth-child(2) {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)) !important;
-    grid-auto-rows: minmax(10rem, auto) !important;
   }
 
   #overview > .bslib-grid > .bslib-grid:nth-child(3) {
@@ -58,6 +87,56 @@
 
   #overview > .bslib-grid > .bslib-grid:last-child {
     grid-auto-rows: 24rem !important;
+  }
+}
+
+@media (max-width: 768px) {
+  #overview > .bslib-grid,
+  #overview > .bslib-grid > .bslib-grid {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #overview > .bslib-grid > .bslib-grid:nth-child(2) > .card > .card-body {
+    padding: 0.25rem;
+  }
+
+  #overview .card-header {
+    font-size: 0.85rem;
+    padding-inline: 0.5rem;
+  }
+
+  #overview .dashboard-plot-output > .plotly {
+    height: 100% !important;
+  }
+}
+
+/* Quarto sets proportional grid tracks inline. Let these pages scroll
+   on narrow or short screens while keeping navigation and filters in place. */
+@media (min-width: 769px) and ((max-width: 1439px) or (max-height: 850px)) {
+  :is(#creator-performance, #content-strategy, #publishing-schedule, #audience).dashboard-page {
+    overflow-y: auto;
+  }
+
+  :is(#creator-performance, #content-strategy, #publishing-schedule, #audience) > .bslib-grid {
+    grid-template-rows: minmax(3rem, max-content) !important;
+    grid-auto-rows: max-content;
+    align-content: start;
+    padding-bottom: 1rem;
+  }
+
+  :is(#creator-performance, #content-strategy, #publishing-schedule, #audience) > .bslib-grid > .card:first-child > .card-body {
+    padding-block: 0.5rem;
+  }
+
+  /* Leave room for three age panels and the map's playback controls. */
+  #audience > .bslib-grid > .bslib-grid:nth-child(2) {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 34rem), 1fr)) !important;
+    grid-auto-rows: 34rem !important;
+  }
+
+  #audience > .bslib-grid > .bslib-grid:last-child {
+    grid-auto-rows: 22rem !important;
   }
 
   /* Keep lifecycle and publishing cards full width. */

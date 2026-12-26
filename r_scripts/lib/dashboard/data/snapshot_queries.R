@@ -8,28 +8,22 @@ dashboard_snapshot_files <- function(con, talent_code, scope, start_date, end_da
     stop("`start_date` cannot be after `end_date`.", call. = FALSE)
   }
 
-  read <- function(query, order_by, latest = FALSE) {
+  read <- function(query, order_by, latest = FALSE, source_table = NULL) {
     params <- list(talent_code)
     if (scope != "full") {
+      bounds <- ""
       if (!is.na(start)) {
-        query <- paste(query, "AND snapshot_date >= ?")
+        bounds <- paste(bounds, "AND snapshot_date >= ?")
         params <- c(params, list(start))
       }
       if (!is.na(end)) {
-        query <- paste(query, "AND snapshot_date <= ?")
+        bounds <- paste(bounds, "AND snapshot_date <= ?")
         params <- c(params, list(end))
       }
+      query <- paste(query, bounds)
       # One date across the eligible joined rows, independently per source.
       if (latest && inherits(con, "PqConnection")) {
-        order_by <- if (identical(order_by, demographic_order)) {
-          'ORDER BY "Video ID", "Viewer Age", "Viewer Gender"'
-        } else {
-          'ORDER BY "Video ID"'
-        }
-        query <- paste(
-          "WITH eligible AS (", query, ") SELECT * FROM eligible",
-          "WHERE date = (SELECT MAX(date) FROM eligible)"
-        )
+        return(dashboard_postgres_latest(con, query, source_table, params, bounds))
       } else if (latest) {
         query <- paste(query, "QUALIFY snapshot_date = MAX(snapshot_date) OVER ()")
       }
@@ -63,8 +57,18 @@ dashboard_snapshot_files <- function(con, talent_code, scope, start_date, end_da
     return(dashboard_lifecycle_files(con, talent_code, start, end))
   }
   files <- list(
-    video_analytics = read(dashboard_analytics_sql(con), "ORDER BY a.snapshot_date, a.video_id", latest = TRUE),
-    video_monetary = read(dashboard_monetary_sql(), "ORDER BY m.snapshot_date, m.video_id", latest = TRUE)
+    video_analytics = read(
+      dashboard_analytics_sql(con),
+      "ORDER BY a.snapshot_date, a.video_id",
+      latest = TRUE,
+      source_table = "clean.video_analytics_snapshots"
+    ),
+    video_monetary = read(
+      dashboard_monetary_sql(),
+      "ORDER BY m.snapshot_date, m.video_id",
+      latest = TRUE,
+      source_table = "clean.video_monetary_snapshots"
+    )
   )
   if (scope == "full") {
     files$video_demographics <- read(dashboard_demographics_sql(), demographic_order)

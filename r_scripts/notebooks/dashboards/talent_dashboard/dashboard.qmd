@@ -231,7 +231,7 @@ helpText("Quick ranges end at the latest available snapshot. Overview cards use 
 
 # Overview
 
-This page summarizes the selected creator, analytics snapshot window, source data, and top-performing videos.
+**Applied selection** · `r textOutput("overview_selection", inline = TRUE)`
 
 ## Row {height=22%}
 
@@ -664,8 +664,19 @@ dashboard_data_reactive <- eventReactive(
     req(dashboard_session_access$authorized)
     req(dashboard_talent_is_authorized(input$talent, dashboard_session_access))
 
-    start_date <- dashboard_optional_input_date(input$snapshot_dates, 1)
-    end_date <- dashboard_optional_input_date(input$snapshot_dates, 2)
+    # The browser can still hold the global dates until the first update arrives.
+    dates <- input$snapshot_dates
+    if (!isTruthy(input$apply_filters)) {
+      selected <- dashboard_live_talents()
+      row <- match(input$talent, selected$talent_code)
+      req(!is.na(row))
+      dates <- c(
+        selected$earliest_analytics_snapshot_date[row],
+        selected$latest_analytics_snapshot_date[row]
+      )
+    }
+    start_date <- dashboard_optional_input_date(dates, 1)
+    end_date <- dashboard_optional_input_date(dates, 2)
 
     withProgress(message = "Loading video analytics", {
       dashboard_creator_overview(dashboard_database_path, input$talent, start_date, end_date, dashboard_backend)
@@ -694,6 +705,11 @@ dashboard_filter_summary_reactive <- reactive({
       if (is.null(end_date)) "All available" else as.character(end_date)
     )
   )
+})
+
+output$overview_selection <- renderText({
+  settings <- dashboard_filter_summary_reactive()$value
+  paste(settings[[1]], "·", settings[[3]], "to", settings[[4]])
 })
 
 output$overview_total_views <- dashboard_render_ui(function() {

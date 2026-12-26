@@ -55,7 +55,14 @@ notebook sources.
     files out of it. Check a slow refresh for caption changes and verify
     that card labels stay specific to their chart or table.
   - `dashboards/talent_dashboard/dashboard.qmd` (Shiny) and `index.qmd` (standalone)
-    include `laptop-layout.html`. Above 768px wide, Overview, Creator Performance,
+    include `laptop-layout.html`. Overview wraps its four metrics into two
+    columns below 58rem of available width and one below 18rem. It stacks
+    the Shiny plots below 1440px wide or at most 900px tall. The initial
+    applied dates come from the authorized creator's bounds. Confirm the
+    label stays unchanged while editing dates and updates on Apply.
+    At 390 × 844 and 942 × 768 check both filter states, scroll to Top
+    Videos and advance a page. Re-render the QMD to pick up header changes.
+    Above 768px wide, Creator Performance,
     Content Strategy, Publishing Schedule and Audience scroll vertically when the viewport
     is under 1440px wide or at most 850px tall. Creator Performance and Publishing
     Schedule stack their cards in one column. Audience keeps plots side by side
