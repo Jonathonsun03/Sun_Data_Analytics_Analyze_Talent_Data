@@ -1,30 +1,21 @@
 <style>
 /* Keep all feedback out of the grid so chart dimensions stay stable. */
-.sda-loading :where(.dashboard-presentation-container) { position: relative; }
-.sda-page-status, .sda-card-status {
-  position: absolute;
-  z-index: 3;
+.sda-page-status {
+  position: fixed;
+  z-index: 1040;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
   pointer-events: none;
   box-sizing: border-box;
-  width: min(10rem, 95%);
-  padding: .45rem .75rem .55rem;
   text-align: center;
-  font: 500 .82rem/1.4 var(--bs-body-font-family, sans-serif);
+  font: 500 .9rem/1.4 var(--bs-body-font-family, sans-serif);
   color: var(--bs-body-color);
   background: var(--bs-body-bg, white);
   border: 1px solid var(--bs-border-color, #dae1ea);
   border-radius: .85rem;
-  box-shadow: 0 2px 8px #102f531a;
-}
-.sda-page-status {
-  position: fixed;
-  z-index: 1040;
   width: min(19rem, calc(100vw - 2rem));
   padding: .75rem 1rem;
-  font-size: .9rem;
   box-shadow: 0 4px 18px #102f5326, 0 0 0 100vmax #102f5314;
 }
 .sda-caption { font-weight: 600; margin-bottom: .2rem; }
@@ -37,8 +28,7 @@
 }
 /* The original PNG faces left. Turn on landing at each end of the track. */
 @media (prefers-reduced-motion: no-preference) {
-  .sda-track { height: 28px; --trip: 2s; }
-  .sda-page-status .sda-track { --trip: 3s; }
+  .sda-track { height: 28px; --trip: 3s; }
   .sda-runner {
     position: absolute;
     bottom: 0;
@@ -70,11 +60,8 @@
   0%, 100% { translate: 0 0; animation-timing-function: ease-out; }
   50% { translate: 0 -4px; animation-timing-function: ease-in; }
 }
-.sda-loading .shiny-bound-output[data-sda-wait] { opacity: .4; }
-.sda-loading .presentation-hidden .sda-card-status,
-.sda-loading:has(.sda-page-status:not([hidden])) .sda-card-status,
 .sda-loading .shiny-notification:has(.shiny-progress-notification),
-.sda-loading :is(.card, .dashboard-presentation-container) .shiny-bound-output.recalculating::after,
+html.sda-loading .recalculating::after,
 html.sda-loading.shiny-busy[data-shiny-busy-pulse]::after { display: none; }
 </style>
 <script>
@@ -100,21 +87,15 @@ document.addEventListener("DOMContentLoaded", () => {
   document.documentElement.classList.add("sda-loading");
 
   const jobs = new Map();
-  let timer, stopMessages;
+  let showTimer, hideTimer, stopMessages;
   const messages = import("./sda-loading/loading-messages.js").catch(() => null);
-  function page(message) {
-    if (!message) {
-      clearTimeout(timer);
-      stopMessages?.();
-      stopMessages = null;
-      timer = null;
-      bar.hidden = true;
-      label.textContent = "";
-      return;
-    }
-    label.textContent = message + "…";
-    if (!bar.hidden || timer) return;
-    timer = setTimeout(() => {
+
+  function show(message) {
+    clearTimeout(hideTimer);
+    label.textContent = (message || "Loading dashboard") + "…";
+    if (!bar.hidden || showTimer) return;
+    showTimer = setTimeout(() => {
+      showTimer = null;
       bar.hidden = false;
       messages.then(module => {
         if (!bar.hidden && !stopMessages) stopMessages = module?.start(bar);
@@ -122,75 +103,45 @@ document.addEventListener("DOMContentLoaded", () => {
     }, delay);
   }
 
-  // withProgress sends a separate ID for each operation, including nested work.
+  function finish() {
+    clearTimeout(hideTimer);
+    clearTimeout(showTimer);
+    showTimer = null;
+    jobs.clear();
+    stopMessages?.();
+    stopMessages = null;
+    bar.hidden = true;
+    label.textContent = "";
+  }
+
+  // Progress describes a stage. Its close can precede chart calculation.
   function progress({type, message}) {
     if (message.style !== "notification") return;
     if (type === "update") {
       jobs.set(message.id, message.detail || message.message || "Loading data");
     } else if (type === "close") {
-      jobs.delete(message.id);
+      if (!jobs.delete(message.id)) return;
     } else return;
-    page(Array.from(jobs.values()).pop());
-  }
-
-  const pending = new Map();
-  function start(output) {
-    if (!(output instanceof Element)) return;
-    const card = output.closest(".card, .dashboard-presentation-container");
-    if (!card || pending.has(output)) return;
-    const handle = setTimeout(() => {
-      if (!output.isConnected || !output.getClientRects().length) {
-        pending.delete(output);
-        return;
-      }
-      output.dataset.sdaWait = "";
-      output.setAttribute("aria-busy", "true");
-      if (card.querySelector(":scope > .sda-card-status")) return;
-      const chip = document.createElement("div");
-      chip.className = "sda-card-status";
-      chip.setAttribute("role", "status");
-      chip.textContent = "Loading…";
-      if (output.matches(".plotly") || output.querySelector(".plotly")) {
-        chip.textContent = "Preparing chart…";
-      } else if (output.matches(".datatables") || output.querySelector("table")) {
-        chip.textContent = "Preparing table…";
-      }
-      if (card.dataset.title) chip.setAttribute("aria-label", card.dataset.title + " loading");
-      chip.append(track.cloneNode(true));
-      card.append(chip);
-    }, delay);
-    pending.set(output, {card, handle});
-  }
-
-  function finish(output) {
-    const job = pending.get(output);
-    if (!job) return;
-    clearTimeout(job.handle);
-    pending.delete(output);
-    if (!output.hasAttribute("data-sda-wait")) return;
-    delete output.dataset.sdaWait;
-    output.removeAttribute("aria-busy");
-    if (!job.card.querySelector("[data-sda-wait]")) {
-      job.card.querySelector(":scope > .sda-card-status")?.remove();
-    }
+    const stage = Array.from(jobs.values()).pop();
+    if (stage) show(stage);
+    else label.textContent = "Preparing dashboard…";
   }
 
   const events = $(document);
-  page("Loading dashboard");
+  show();
+  events.on("shiny:busy", () => show(Array.from(jobs.values()).pop()));
   events.on("shiny:message", event => {
     if (event.message.progress) progress(event.message.progress);
   });
-  // A first visit can queue multiple outputs before the server starts the first one.
-  events.on("shiny:busy", () => {
-    document.querySelectorAll(".dashboard-page.active .shiny-bound-output.recalculating")
-      .forEach(start);
-  });
-  events.on("shiny:recalculating shiny:outputinvalidated", event => start(event.target));
-  events.on("shiny:value shiny:error shiny:unbound", event => finish(event.target));
-  events.on("shiny:idle shiny:disconnected", () => {
+  events.on("shiny:idle", () => {
     jobs.clear();
-    page(null);
-    pending.forEach((_, output) => finish(output));
+    // Skip fast responses. Bridge consecutive flushes such as the Audience map.
+    if (bar.hidden) finish();
+    else {
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(finish, 150);
+    }
   });
+  events.on("shiny:disconnected", finish);
 });
 </script>

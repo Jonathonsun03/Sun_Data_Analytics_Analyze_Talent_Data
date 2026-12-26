@@ -35,12 +35,14 @@ notebook sources.
   - All six Shiny dashboards include `dashboards/loading.html` in the Quarto
     header. Keep it with the dashboard sources when deploying. The standalone
     Talent report has no Shiny session and does not load this include.
-    Shiny's `withProgress()` messages and details drive the page bar. The Creator
-    Dashboard loads Overview first, then requests lifecycle and audience
+    One full-screen Zhuni indicator covers initial load, tab changes and
+    filters. Shiny busy and idle events control visibility. `withProgress()`
+    changes the stage label without starting a separate chart indicator.
+    The Creator Dashboard loads Overview first, then requests lifecycle and audience
     data on demand. See the [dashboard library](../lib/dashboard/README.md)
     for the applied date range and session reuse rules.
-    Card indicators follow Shiny output events inside Bootstrap cards and
-    community sections. Both wait 200 ms, and page feedback takes precedence.
+    The indicator waits 200 ms before appearing. Once visible it stays up
+    until Shiny is idle for 150 ms to cover consecutive updates.
     To check a change, apply filters, open an uncached tab, then revisit it.
     Check that results stay in place, fast updates skip the indicator and a
     validation error remains visible after the indicator clears.
@@ -48,12 +50,12 @@ notebook sources.
     actual Shiny stage. Edit `dashboards/assets/loading-messages.js` to pair
     captions with filenames, mark occasional lines with `rare: true` (15%
     combined), or set `enabled` to false for stage labels only. Only the
-    selected GIF loads. The original 24px recorder runs on card bars and
-    doubles as the page fallback. Reduced motion keeps static text and a line.
+    selected GIF loads. The original 24px recorder is the fallback.
+    Reduced motion keeps static text and a line.
     Deploy the entire `dashboards/assets/` directory with the include. Each
     Shiny setup exposes this directory under `sda-loading`. Keep private
     files out of it. Check a slow refresh for caption changes and verify
-    that card labels stay specific to their chart or table.
+    that charts and tables never show a second loading indicator.
   - `dashboards/talent_dashboard/dashboard.qmd` (Shiny) and `index.qmd` (standalone)
     include `laptop-layout.html`. Overview wraps its four metrics into two
     columns below 58rem of available width and one below 18rem. It stacks
