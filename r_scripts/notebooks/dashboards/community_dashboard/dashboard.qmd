@@ -406,37 +406,55 @@ community_scope_reactive <- eventReactive(
     req(community_session_access$authorized)
     req(dashboard_talent_is_authorized(input$community_talent, community_session_access))
 
+    dates <- input$community_dates
+    if (!isTruthy(input$community_apply_filters)) {
+      row <- match(input$community_talent, community_allowed_talents$talent_code)
+      req(!is.na(row))
+      dates <- c(
+        community_allowed_talents$earliest_chat_date[row],
+        community_allowed_talents$latest_chat_date[row]
+      )
+    }
     list(
       talent_code = input$community_talent,
-      start_date = community_optional_date(input$community_dates, 1),
-      end_date = community_optional_date(input$community_dates, 2),
+      start_date = community_optional_date(dates, 1),
+      end_date = community_optional_date(dates, 2),
       minimum_messages = max(1L, as.integer(input$community_minimum_messages))
     )
   },
   ignoreNULL = FALSE
 )
 
+community_cache <- dashboard_session_cache(community_database_path)
 community_data_reactive <- reactive({
   scope <- community_scope_reactive()
   req(dashboard_talent_is_authorized(scope$talent_code, community_session_access))
 
   withProgress(message = "Building community analysis", value = 0, {
     incProgress(0.15, detail = "Loading authorized chat activity")
-    data <- dashboard_load_community_data(
-      database_path = community_database_path,
-      backend = community_backend,
-      talent_code = scope$talent_code,
-      start_date = scope$start_date,
-      end_date = scope$end_date,
-      minimum_messages = scope$minimum_messages
+    data <- community_cache(
+      community_session_access, scope$talent_code, scope,
+      dashboard_load_community_data(
+        database_path = community_database_path,
+        backend = community_backend,
+        talent_code = scope$talent_code,
+        start_date = scope$start_date,
+        end_date = scope$end_date,
+        minimum_messages = scope$minimum_messages,
+        defer_details = TRUE
+      )
     )
     incProgress(0.85, detail = "Preparing community views")
     data
   })
 })
 
+community_details <- dashboard_community_details(
+  community_data_reactive, community_scope_reactive, community_database_path, community_backend
+)
+
 community_has_data <- function(data) {
-  !is.null(data$explorer) && !is.null(data$community_shape)
+  !is.null(data$community_shape)
 }
 
 community_empty_state <- function() {
@@ -525,7 +543,7 @@ output$community_sankey <- renderUI({
   if (!community_has_data(data)) return(community_empty_state())
   htmltools::as.tags(
     viewer_activity_video_explorer_d3(
-      data$explorer,
+      community_details$explorer(),
       view = "sankey",
       dataset_id = community_dataset_id("sankey"),
       initial_video_count = 10L,
@@ -539,7 +557,7 @@ output$community_sankey <- renderUI({
 community_layer_rows <- reactive({
   data <- community_data_reactive()
   if (!community_has_data(data)) return(NULL)
-  rows <- data$layer_attendance
+  rows <- community_details$attendance()
   selected_layers <- input$community_visible_layers
   if (is.null(selected_layers)) selected_layers <- character()
   rows <- dplyr::filter(rows, .data$layer %in% selected_layers)
@@ -549,7 +567,7 @@ community_layer_rows <- reactive({
 output$community_layer_flow <- plotly::renderPlotly({
   rows <- community_layer_rows()
   if (is.null(rows) || nrow(rows) == 0L) return(NULL)
-  tags <- community_data_reactive()$layer_tags
+  tags <- community_details$tags()
   dashboard_community_layer_sankey(dashboard_community_layer_flow(rows, tags))
 })
 
@@ -578,7 +596,7 @@ output$community_heatmap <- renderUI({
   if (!community_has_data(data)) return(community_empty_state())
   htmltools::as.tags(
     viewer_activity_video_explorer_d3(
-      data$explorer,
+      community_details$explorer(),
       view = "heatmap",
       dataset_id = community_dataset_id("heatmap"),
       initial_video_count = 10L,
@@ -595,7 +613,7 @@ output$community_overlap <- renderUI({
   if (!community_has_data(data)) return(community_empty_state())
   htmltools::as.tags(
     viewer_activity_video_explorer_d3(
-      data$explorer,
+      community_details$explorer(),
       view = "overlap",
       dataset_id = community_dataset_id("overlap"),
       initial_video_count = 12L,

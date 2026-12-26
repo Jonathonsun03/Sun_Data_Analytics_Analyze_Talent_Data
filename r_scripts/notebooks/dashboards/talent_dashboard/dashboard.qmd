@@ -504,13 +504,11 @@ dashboard_allowed_talent_choices <- dashboard_authorized_talent_choices(
 
 # Keep analytics freshness current for sessions left open across a daily
 # ingestion. Existing dashboard metrics still use the latest complete snapshot.
-dashboard_live_talents <- reactive({
-  invalidateLater(60 * 1000, session)
-  tryCatch(
-    dash_data_creator_catalog(dashboard_database_path, dashboard_backend),
-    error = function(e) dashboard_talents
-  )
-})
+dashboard_live_talents <- dashboard_catalog_refresh(
+  dashboard_talents,
+  function() dash_data_creator_catalog(dashboard_database_path, dashboard_backend)
+)
+selection_cache <- dashboard_session_cache(dashboard_database_path)
 
 output$dashboard_identity <- renderUI({
   if (!dashboard_session_access$authorized) {
@@ -679,7 +677,12 @@ dashboard_data_reactive <- eventReactive(
     end_date <- dashboard_optional_input_date(dates, 2)
 
     withProgress(message = "Loading video analytics", {
-      dashboard_creator_overview(dashboard_database_path, input$talent, start_date, end_date, dashboard_backend)
+      selection_cache(
+        dashboard_session_access, input$talent, list(start_date, end_date),
+        dashboard_creator_overview(
+          dashboard_database_path, input$talent, start_date, end_date, dashboard_backend
+        )
+      )
     })
   },
   ignoreNULL = FALSE

@@ -166,12 +166,11 @@ dashboard_load_company_analytics <- function(
   }
 
   analytics_sql <- paste0(
-    "WITH filtered AS (",
-    " SELECT a.* FROM clean.video_analytics_snapshots AS a",
-    " WHERE a.talent_code IN (", placeholders, ")", date_sql,
-    "), latest_by_talent AS (",
+    "WITH latest_by_talent AS (",
     " SELECT talent_code, MAX(snapshot_date) AS snapshot_date",
-    " FROM filtered GROUP BY talent_code",
+    " FROM clean.video_analytics_snapshots AS a",
+    " WHERE a.talent_code IN (", placeholders, ")", date_sql,
+    " GROUP BY talent_code",
     ") SELECT",
     " a.video_id AS \"Video ID\",",
     " a.channel_id AS \"Channel ID\",",
@@ -190,7 +189,7 @@ dashboard_load_company_analytics <- function(
     " v.duration_iso AS \"DurationISO\",",
     " a.talent_code,",
     " t.talent_name AS catalog_talent_name",
-    " FROM filtered AS a",
+    " FROM clean.video_analytics_snapshots AS a",
     " JOIN latest_by_talent AS latest",
     "   ON latest.talent_code = a.talent_code",
     "  AND latest.snapshot_date = a.snapshot_date",

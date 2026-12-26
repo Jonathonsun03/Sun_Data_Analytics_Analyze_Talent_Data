@@ -44,7 +44,8 @@ dashboard_load_community_data <- function(
   end_date = NULL,
   minimum_messages = 1L,
   overlap_max_videos = 16L,
-  backend = c("duckdb", "postgres")
+  backend = c("duckdb", "postgres"),
+  defer_details = FALSE
 ) {
   backend <- match.arg(backend)
   con <- dash_data_community_reader(database_path, backend)
@@ -81,6 +82,32 @@ dashboard_load_community_data <- function(
     ))
   }
 
+  community_shape <- viewer_activity_community_shape_prep(
+    activity,
+    max_overlap_videos = overlap_max_videos
+  )
+  result <- list(
+    activity = activity,
+    available_videos = available_videos,
+    community_shape = community_shape,
+    summary = list(
+      chatters = nrow(community_shape$profiles),
+      available_live_videos = nrow(available_videos),
+      videos_with_chat = dplyr::n_distinct(activity$video_id),
+      messages = sum(activity$message_count)
+    )
+  )
+  if (defer_details) return(result)
+  labels <- dashboard_community_labels(con, talent_code, available_videos)
+  result$explorer <- viewer_activity_video_explorer_prep(activity, available_videos, labels)
+  result$layer_attendance <- dashboard_community_layer_attendance(
+    activity, community_shape$profiles, labels$filter_topics
+  )
+  result$layer_tags <- labels$filter_keywords
+  result
+}
+
+dashboard_community_labels <- function(con, talent_code, available_videos) {
   classifications <- load_title_classification_contributions(con, talent_code)
   scoped_video_ids <- unique(available_videos$video_id)
   classifications[c("topics", "keywords", "filter_topics", "filter_keywords")] <- lapply(
@@ -91,31 +118,28 @@ dashboard_load_community_data <- function(
     }
   )
 
-  explorer <- viewer_activity_video_explorer_prep(
-    activity,
-    video_catalog = available_videos,
-    classification_contributions = classifications
-  )
-  community_shape <- viewer_activity_community_shape_prep(
-    activity,
-    max_overlap_videos = overlap_max_videos
-  )
-  layer_attendance <- dashboard_community_layer_attendance(
-    activity, community_shape$profiles, classifications$filter_topics
-  )
+  classifications
+}
 
+dashboard_community_details <- function(data, scope, database, backend) {
+  labels <- shiny::reactive({
+    current <- data()
+    shiny::req(nrow(current$activity) > 0L)
+    con <- dash_data_community_reader(database, backend)
+    on.exit(DBI::dbDisconnect(con), add = TRUE)
+    dashboard_community_labels(con, scope()$talent_code, current$available_videos)
+  })
   list(
-    activity = activity,
-    available_videos = available_videos,
-    explorer = explorer,
-    community_shape = community_shape,
-    layer_attendance = layer_attendance,
-    layer_tags = classifications$filter_keywords,
-    summary = list(
-      chatters = nrow(community_shape$profiles),
-      available_live_videos = nrow(available_videos),
-      videos_with_chat = dplyr::n_distinct(activity$video_id),
-      messages = sum(activity$message_count)
-    )
+    explorer = shiny::reactive({
+      current <- data()
+      viewer_activity_video_explorer_prep(current$activity, current$available_videos, labels())
+    }),
+    attendance = shiny::reactive({
+      current <- data()
+      dashboard_community_layer_attendance(
+        current$activity, current$community_shape$profiles, labels()$filter_topics
+      )
+    }),
+    tags = shiny::reactive(labels()$filter_keywords)
   )
 }

@@ -212,6 +212,37 @@ viewer_activity_bipartite_d3 <- function(network, label_count = 15L, height = 68
   htmltools::browsable(htmltools::attachDependencies(widget, .viewer_activity_d3_dependency()))
 }
 
+# Published activity has complete timestamps and identifiers. Reduce sorted
+# runs in bulk instead of calling several R functions for each viewer.
+viewer_activity_profiles <- function(activity) {
+  rows <- dplyr::arrange(activity, .data$user_id, .data$stream_at, .data$video_id)
+  if (!nrow(rows) || anyNA(rows$user_id) || anyNA(rows$stream_at) ||
+      !is.character(rows$user_id) || is.object(rows$message_count)) {
+    return(rows %>%
+      dplyr::group_by(.data$user_id) %>%
+      dplyr::summarise(
+        label = dplyr::last(dplyr::coalesce(.data$latest_username_in_video, .data$user_id)),
+        videos = dplyr::n_distinct(.data$video_id),
+        messages = sum(.data$message_count),
+        first_stream_at = min(.data$stream_at, na.rm = TRUE),
+        last_stream_at = max(.data$stream_at, na.rm = TRUE),
+        .groups = "drop"
+      ))
+  }
+  first <- which(!duplicated(rows$user_id))
+  last <- c(first[-1L] - 1L, nrow(rows))
+  group <- rep.int(seq_along(first), last - first + 1L)
+  unique_video <- !duplicated(rows[c("user_id", "video_id")])
+  dplyr::tibble(
+    user_id = rows$user_id[first],
+    label = dplyr::coalesce(rows$latest_username_in_video[last], rows$user_id[last]),
+    videos = tabulate(group[unique_video], nbins = length(first)),
+    messages = as.vector(rowsum(rows$message_count, group, reorder = FALSE)),
+    first_stream_at = rows$stream_at[first],
+    last_stream_at = rows$stream_at[last]
+  )
+}
+
 viewer_activity_community_shape_prep <- function(
   viewer_video_activity,
   max_overlap_videos = 12L
@@ -226,17 +257,7 @@ viewer_activity_community_shape_prep <- function(
   breadth_levels <- c("1", "2", "3–4", "5–8", "9+")
   intensity_levels <- c("1–9", "10–49", "50–199", "200–999", "1,000+")
 
-  chatter_profiles <- viewer_video_activity %>%
-    dplyr::arrange(.data$user_id, .data$stream_at, .data$video_id) %>%
-    dplyr::group_by(.data$user_id) %>%
-    dplyr::summarise(
-      label = dplyr::last(dplyr::coalesce(.data$latest_username_in_video, .data$user_id)),
-      videos = dplyr::n_distinct(.data$video_id),
-      messages = sum(.data$message_count),
-      first_stream_at = min(.data$stream_at, na.rm = TRUE),
-      last_stream_at = max(.data$stream_at, na.rm = TRUE),
-      .groups = "drop"
-    ) %>%
+  chatter_profiles <- viewer_activity_profiles(viewer_video_activity) %>%
     dplyr::mutate(
       segment = dplyr::case_when(
         .data$videos >= 8L ~ "Core",

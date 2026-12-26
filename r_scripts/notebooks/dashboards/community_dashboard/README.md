@@ -76,3 +76,14 @@ RENV_CONFIG_AUTOLOADER_ENABLED=FALSE \
 
 Do not expose the application port directly. Put it behind the same
 authenticated permissions proxy used by the creator dashboard.
+
+## Loading and validation
+
+Overview uses the authorized creator's chat bounds on first load. It reads
+activity, available streams and community shape. The first detail tab loads
+classifications for the applied selection. Explorer views share one reactive,
+while layer attendance runs only when requested. Compare the deferred results
+with `dashboard_load_community_data()` using its default eager mode. Verify an
+empty period, a draft filter change and a new Apply on every tab. The session
+cache and optional PostgreSQL migration are described in the
+[dashboard library](../../../lib/dashboard/README.md#session-caching-and-nightly-video-coverage).

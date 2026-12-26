@@ -2,6 +2,8 @@ if (!requireNamespace("dplyr", quietly = TRUE)) {
   stop("Package `dplyr` is required for this test.", call. = FALSE)
 }
 
+suppressPackageStartupMessages(library(dplyr))
+
 source(file.path("r_scripts", "lib", "dashboard", "metrics", "viewer_activity.R"))
 source(file.path("r_scripts", "lib", "plots", "domains", "audience", "viewer_activity.R"))
 
@@ -32,4 +34,17 @@ assert_equal(nrow(network$streamers), 2L, "Streamer ownership nodes are incorrec
 video_summary <- viewer_activity_video_summary(activity)
 assert_equal(video_summary$messages[[1]], 12, "Video message totals are incorrect.")
 
-message("Viewer activity network tests passed.")
+
+# A repeated attendance counts once, but every message contributes. Missing
+# labels use the last observed user ID, even when an earlier name is known.
+duplicate <- activity[1, ]
+duplicate$latest_username_in_video <- NA_character_
+profiles <- viewer_activity_profiles(rbind(activity, duplicate))
+stopifnot(
+  identical(profiles$user_id, c("U1", "U2", "U3")),
+  identical(profiles$videos, c(2L, 1L, 1L)),
+  identical(profiles$messages, c(25, 2, 7)),
+  identical(profiles$label, c("One", "Two", "Three")),
+  identical(viewer_activity_profiles(duplicate)$label, "U1")
+)
+message("Viewer activity network and profile tests passed.")

@@ -9,28 +9,42 @@ dashboard_individual_video_catalog <- function(database_path, talent_code) {
   con <- dashboard_connect_reader(database_path)
   on.exit(DBI::dbDisconnect(con), add = TRUE)
 
-  catalog <- lakehouse_bound_query(
+  catalog <- if (inherits(con, "PqConnection")) {
+    DBI::dbWithTransaction(con, {
+      DBI::dbExecute(con, "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+      dashboard_video_rows(con, talent_code, dashboard_summary_current(con, talent_code))
+    })
+  } else {
+    dashboard_video_rows(con, talent_code, FALSE)
+  }
+
+  catalog %>%
+    dplyr::mutate(
+      published_at = as.POSIXct(.data$published_at, tz = "UTC"),
+      first_snapshot_date = as.Date(.data$first_snapshot_date),
+      latest_snapshot_date = as.Date(.data$latest_snapshot_date),
+      snapshot_count = dplyr::coalesce(as.integer(.data$snapshot_count), 0L),
+      latest_views = as.numeric(.data$latest_views)
+    )
+}
+
+dashboard_video_rows <- function(con, talent_code, published) {
+  coverage <- if (published) {
+    "SELECT * FROM analytics.dashboard_video_summary WHERE talent_code = ?"
+  } else {
+    paste(
+      "SELECT talent_code, channel_id, video_id,",
+      "MIN(snapshot_date) AS first_snapshot_date, MAX(snapshot_date) AS latest_snapshot_date,",
+      "COUNT(DISTINCT snapshot_date) AS snapshot_count,",
+      "(array_agg(views ORDER BY snapshot_date DESC NULLS LAST))[1] AS latest_views",
+      "FROM clean.video_analytics_snapshots WHERE talent_code = ?",
+      "GROUP BY talent_code, channel_id, video_id"
+    )
+  }
+  lakehouse_bound_query(
     con,
     paste(
-      "WITH coverage AS (",
-      "  SELECT",
-      "    talent_code, channel_id, video_id,",
-      "    MIN(snapshot_date) AS first_snapshot_date,",
-      "    MAX(snapshot_date) AS latest_snapshot_date,",
-      "    COUNT(DISTINCT snapshot_date) AS snapshot_count",
-      "  FROM clean.video_analytics_snapshots",
-      "  WHERE talent_code = ?",
-      "  GROUP BY talent_code, channel_id, video_id",
-      "), latest AS (",
-      "  SELECT",
-      "    talent_code, channel_id, video_id, views AS latest_views,",
-      "    ROW_NUMBER() OVER (",
-      "      PARTITION BY talent_code, channel_id, video_id",
-      "      ORDER BY snapshot_date DESC",
-      "    ) AS row_number",
-      "  FROM clean.video_analytics_snapshots",
-      "  WHERE talent_code = ?",
-      ")",
+      "WITH coverage AS (", coverage, ")",
       "SELECT",
       "  v.video_id,",
       "  v.title,",
@@ -41,32 +55,18 @@ dashboard_individual_video_catalog <- function(database_path, talent_code) {
       "  coverage.first_snapshot_date,",
       "  coverage.latest_snapshot_date,",
       "  coverage.snapshot_count,",
-      "  latest.latest_views",
+      "  coverage.latest_views",
       "FROM catalog.videos AS v",
       "JOIN catalog.channels AS c",
       "  USING (talent_code, channel_id)",
       "LEFT JOIN coverage",
       "  USING (talent_code, channel_id, video_id)",
-      "LEFT JOIN latest",
-      "  ON latest.talent_code = v.talent_code",
-      " AND latest.channel_id = v.channel_id",
-      " AND latest.video_id = v.video_id",
-      " AND latest.row_number = 1",
       "WHERE v.talent_code = ?",
       "ORDER BY CASE WHEN coverage.snapshot_count IS NULL THEN 1 ELSE 0 END,",
       "  v.published_at DESC NULLS LAST, v.video_id"
     ),
-    params = list(talent_code, talent_code, talent_code)
+    params = list(talent_code, talent_code)
   )
-
-  catalog %>%
-    dplyr::mutate(
-      published_at = as.POSIXct(.data$published_at, tz = "UTC"),
-      first_snapshot_date = as.Date(.data$first_snapshot_date),
-      latest_snapshot_date = as.Date(.data$latest_snapshot_date),
-      snapshot_count = dplyr::coalesce(as.integer(.data$snapshot_count), 0L),
-      latest_views = as.numeric(.data$latest_views)
-    )
 }
 
 dashboard_individual_video_choices <- function(video_catalog) {

@@ -839,13 +839,11 @@ dashboard_allowed_companies <- dashboard_companies %>%
     .data$talent_code %in% dashboard_session_access$allowed_talent_codes
   )
 
-dashboard_live_talents <- reactive({
-  invalidateLater(60 * 1000, session)
-  tryCatch(
-    dashboard_unified_talent_catalog(dashboard_database_path),
-    error = function(e) dashboard_talents
-  )
-})
+dashboard_live_talents <- dashboard_catalog_refresh(
+  dashboard_talents,
+  function() dashboard_unified_talent_catalog(dashboard_database_path)
+)
+selection_cache <- dashboard_session_cache(dashboard_database_path)
 
 output$dashboard_identity <- renderUI({
   if (!dashboard_session_access$authorized ||
@@ -1035,11 +1033,14 @@ company_data_reactive <- reactive({
   filters <- dashboard_filters()
   withProgress(message = "Building company dashboard", value = 0, {
     incProgress(0.2, detail = "Loading latest selected snapshots")
-    data <- dashboard_load_company_analytics(
-      database_path = dashboard_database_path,
-      talent_codes = filters$talent_codes,
-      start_date = filters$start_date,
-      end_date = filters$end_date
+    data <- selection_cache(
+      dashboard_session_access, filters$talent_codes, filters,
+      dashboard_load_company_analytics(
+        database_path = dashboard_database_path,
+        talent_codes = filters$talent_codes,
+        start_date = filters$start_date,
+        end_date = filters$end_date
+      )
     )
     incProgress(0.8, detail = "Preparing company summaries")
     data

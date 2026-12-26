@@ -69,6 +69,7 @@ dashboard_source("r_scripts", "lib", "linear_regression", "day_of_week", "topic_
 dashboard_source("r_scripts", "lib", "dashboard", "auth", "access.R")
 dashboard_source("r_scripts", "lib", "dashboard", "data", "sources.R")
 dashboard_source("r_scripts", "lib", "dashboard", "data", "postgres.R")
+dashboard_source("r_scripts", "lib", "dashboard", "data", "cache.R")
 dashboard_source("r_scripts", "lib", "dashboard", "data", "mart.R")
 dashboard_source("r_scripts", "lib", "dashboard", "data", "engagement.R")
 dashboard_source("r_scripts", "lib", "dashboard", "data", "snapshot_queries.R")

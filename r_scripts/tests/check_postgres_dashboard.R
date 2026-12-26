@@ -38,6 +38,20 @@ check_postgres_dashboard <- function() {
   day <- chat$latest_chat_date[active]
   result <- dashboard_load_community_data(db, chat$talent_code[active], day, day, backend = "postgres")
   stopifnot(nrow(result$activity) > 0)
-  message("Five dashboard read paths passed with DuckDB disabled.")
+  overview <- dashboard_load_community_data(
+    db, chat$talent_code[active], day, day, backend = "postgres", defer_details = TRUE
+  )
+  scope <- function() list(talent_code = chat$talent_code[active])
+  details <- dashboard_community_details(function() overview, scope, db, "postgres")
+  shiny::isolate({
+    stopifnot(
+      is.null(overview$explorer),
+      identical(overview$summary, result$summary),
+      identical(details$explorer(), result$explorer),
+      identical(details$attendance(), result$layer_attendance),
+      identical(details$tags(), result$layer_tags)
+    )
+  })
+  message("Five dashboard read paths and deferred community results passed with DuckDB disabled.")
 }
 check_postgres_dashboard()

@@ -105,10 +105,22 @@ load_title_classification_contributions <- function(con, talent_code = NULL) {
   params <- if (nzchar(filter_sql)) list(talent_code) else list()
 
   read <- if (inherits(con, "PqConnection")) lakehouse_bound_query else DBI::dbGetQuery
+  # Keep the PostgreSQL sort outside the per-title nested loop.
+  prefix <- "WITH"
+  performance <- "analytics.video_latest_performance"
+  if (inherits(con, "PqConnection") && nzchar(filter_sql)) {
+    prefix <- paste(
+      "WITH latest_views AS MATERIALIZED (",
+      "SELECT talent_code, channel_id, video_id, views",
+      "FROM analytics.video_latest_performance WHERE talent_code = ?),"
+    )
+    performance <- "latest_views"
+    params <- c(list(talent_code), params)
+  }
   classified <- read(
     con,
     paste(
-      "WITH ranked AS (SELECT status.video_id, status.talent_code, status.title AS video_title,",
+      prefix, "ranked AS (SELECT status.video_id, status.talent_code, status.title AS video_title,",
       "result.confidence, result.classification_json, performance.views AS video_views,",
       "ROW_NUMBER() OVER (PARTITION BY status.talent_code, status.video_id",
       "ORDER BY result.created_at DESC NULLS LAST, result.confidence DESC NULLS LAST) AS rn",
@@ -119,7 +131,7 @@ load_title_classification_contributions <- function(con, talent_code = NULL) {
       "AND result.channel_id = status.channel_id",
       "AND result.title_hash = status.title_hash",
       "AND result.title_version_id = status.title_version_id",
-      "LEFT JOIN analytics.video_latest_performance AS performance",
+      "LEFT JOIN", performance, "AS performance",
       "ON performance.video_id = status.video_id",
       "AND performance.talent_code = status.talent_code",
       "AND performance.channel_id = status.channel_id",

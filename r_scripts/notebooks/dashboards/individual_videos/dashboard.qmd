@@ -306,7 +306,10 @@ selectInput(
   selected = ""
 )
 
-uiOutput("video_selector")
+selectizeInput(
+  "video", "Video", choices = NULL,
+  options = list(create = FALSE, placeholder = "Search video titles")
+)
 
 dateRangeInput(
   inputId = "snapshot_dates",
@@ -534,41 +537,12 @@ authorized_video_catalog <- reactive({
   )
 })
 
-output$video_selector <- renderUI({
-  if (!dashboard_session_access$authorized) {
-    return(
-      selectInput(
-        inputId = "video",
-        label = "Video",
-        choices = c("No authorized videos" = ""),
-        selected = ""
-      )
-    )
-  }
-
-  catalog <- authorized_video_catalog()
-  choices <- dashboard_individual_video_choices(catalog)
-  if (length(choices) == 0) {
-    return(
-      selectInput(
-        inputId = "video",
-        label = "Video",
-        choices = c("No videos found" = ""),
-        selected = ""
-      )
-    )
-  }
-
-  selectizeInput(
-    inputId = "video",
-    label = "Video",
-    choices = choices,
-    selected = unname(choices[[1]]),
-    multiple = FALSE,
-    options = list(
-      create = FALSE,
-      placeholder = "Search video titles"
-    )
+observeEvent(authorized_video_catalog(), {
+  choices <- dashboard_individual_video_choices(authorized_video_catalog())
+  updateSelectizeInput(
+    session, "video", choices = choices,
+    selected = if (length(choices)) unname(choices[[1]]) else character(),
+    server = TRUE
   )
 })
 

@@ -39,7 +39,7 @@ Check that the dates change immediately and plots refresh only on Apply.
   probes the maximum day in the bounded source using the talent and date
   index. If no rows survive the catalog joins it retries with the maximum
   joined day in the same repeatable-read transaction. Demographics keep
-  the joined query. No data is cached between sessions or Apply events.
+  the joined query. PostgreSQL sessions can reuse an unchanged Apply result as described below.
   To validate, compare ordered rows against the joined query for full,
   bounded, single-day and empty ranges, including different source dates.
   Time the first visit, a second visit and Apply separately. Wait for the
@@ -314,3 +314,39 @@ Run `Rscript r_scripts/tests/test_dashboard_snapshot_filter.R` and
 new columns, incomplete coverage, measured zeros and cross-talent filtering.
 After production publication, reload the dashboard processes and compare a
 single eligible video and date with the source before comparing portfolios.
+
+## Session caching and nightly video coverage
+
+Source the complete library through `load.R`. Each server session constructs
+its own `dashboard_session_cache()` from `data/cache.R`. Creator, Company,
+Community and Portfolio retain the last successful selection per operation.
+Access is checked before lookup. The key includes allowed and requested codes,
+applied filters and committed source revisions. Portfolio history and content
+are separate. No results pass between users. Creator and Company reuse the
+session catalog until the first 60-second refresh.
+
+PostgreSQL migration 010 in the Talent Repo enables revision tracking.
+The existing dashboard publisher owns the video summary. Individual Video
+checks freshness and reads coverage within one repeatable-read transaction.
+DuckDB and installations without 010 use live queries. If a new analytics
+write commits, the live catalog stays in use until the next publication.
+Individual Video uses Shiny server-side title search. Company finds the latest
+bounded day per creator before retrieving the wide rows.
+
+### Validation and deployment
+
+1. Run `TZ=UTC Rscript --vanilla r_scripts/tests/test_dashboard_cache.R`
+   and the PostgreSQL checks above. Compare video IDs, ordering, coverage,
+   missing snapshots and latest views before and after a refresh.
+2. Deploy the library, import helpers and matching QMDs together. Record the
+   prior release and rendered files. Check the actual CT 105 checkout,
+   CT 111 `/opt/video-pg/app` and CT 112 `/opt/community-pg/app` separately.
+   Re-render each and verify the active service points at that release.
+3. Time an authenticated first view, repeat, unchanged Apply and changed
+   filters. Confirm denied selections fail and a same-day correction invalidates
+   the last result. Test two independent sessions with the same and different
+   creators. If queueing persists, compare two warm workers behind session
+   affinity, including WebSocket reconnects and server-side selector requests.
+   Check memory and authorization before increasing capacity.
+4. Restore the previous code and rendered files together for rollback.
+   Older readers ignore the optional PostgreSQL tables.

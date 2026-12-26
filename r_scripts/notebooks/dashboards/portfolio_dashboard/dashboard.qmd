@@ -187,11 +187,17 @@ DT::DTOutput("content_table")
 database <- dashboard_client_database()
 portfolio <- dash_ui_portfolio_session(input, output, session, database)
 talents <- reactive(portfolio$filters()$talents)
+history_cache <- dashboard_session_cache(database)
+content_cache <- dashboard_session_cache(database)
 load_selection <- function(content_only = FALSE) {
   filters <- portfolio$filters()
-  dash_data_portfolio_history(
-    database, portfolio$access, filters$talents$talent_code, filters$dates,
-    filters$type, content_only
+  cache <- if (content_only) content_cache else history_cache
+  cache(
+    portfolio$access, filters$talents$talent_code, filters,
+    dash_data_portfolio_history(
+      database, portfolio$access, filters$talents$talent_code, filters$dates,
+      filters$type, content_only
+    )
   )
 }
 dataset <- reactive({

@@ -87,3 +87,8 @@ quarto serve dashboard.qmd --browser
 
 Production must continue to use the trusted Cloudflare headers documented in
 `r_scripts/lib/dashboard/README.md`.
+
+The selector searches authorized titles on the server. Verify selection of
+the first video, a title outside the initial suggestions and a video without
+snapshots. Switch creator and check that old suggestions disappear. See the
+[video coverage rollout](../../../lib/dashboard/README.md#session-caching-and-nightly-video-coverage).
