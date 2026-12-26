@@ -36,7 +36,7 @@
       ? Array.from(settings.selectedUserIndexes)
         .map((index) => [index, activity.get(index)])
         .filter((entry) => entry[1])
-      : rankedUsers.slice(0, Number(settings.maxUsers) || 50);
+      : rankedUsers.slice(0, Number(settings.automaticUsers || settings.maxUsers) || 50);
     const users = chosenUsers
       .map(([index, totals]) => ({
         index,
@@ -502,7 +502,8 @@
     const activeUsers = userNodes.filter((node) => node.value > 0);
     const activeVideos = videoNodes.filter((node) => node.value > 0);
     const classNodes = Array.from(classNodesById.values()).sort((a, b) => b.value - a.value || a.label.localeCompare(b.label));
-    const width = 1200;
+    const width = settings.responsive ? Math.max(540, element.clientWidth - 2) : 1200;
+    const gutter = Math.min(175, Math.round(width * 0.22));
     const height = Math.max(
       Number(settings.height) || 820,
       activeUsers.length * 18 + 100,
@@ -512,13 +513,13 @@
     const top = 55;
     const bottom = 30;
     const available = height - top - bottom;
-    const gap = 5;
+    const gap = settings.responsive ? 14 : 5;
     const total = activeUsers.reduce((sum, node) => sum + node.value, 0);
     const columns = [activeUsers, activeVideos, classNodes];
     const scale = Math.max(0.01, Math.min(...columns.map((nodes) => (
       (available - Math.max(0, nodes.length - 1) * gap) / Math.max(total, 1)
     ))));
-    const xPositions = [175, 600, 1025];
+    const xPositions = [gutter, width / 2, width - gutter];
 
     columns.forEach((nodes, columnIndex) => {
       const used = nodes.reduce((sum, node) => sum + node.value * scale, 0) + Math.max(0, nodes.length - 1) * gap;
@@ -609,6 +610,18 @@
       .attr("y", (node) => node.y + node.height / 2 + 3)
       .attr("text-anchor", (node) => node.id.startsWith("user:") ? "end" : "start")
       .text((node) => node.label.length > 30 ? `${node.label.slice(0, 29)}…` : node.label);
+
+    if (settings.responsive) {
+      svg.style("min-width", width + "px");
+      if (width > element.clientWidth) {
+        const hint = document.createElement("p");
+        hint.className = "community-layer-note";
+        hint.textContent = "Scroll across to see streams and classifications. Tap a label for details.";
+        element.prepend(hint);
+      }
+      global.SunDataLayout.fit(nodeGroups.selectAll("text"), gutter - 16);
+      global.SunDataLayout.details(element, nodeGroups, node => `${node.details} · Flow: ${utils.formatCount(node.value)}`);
+    }
 
     function resetChatterHighlight() {
       userVideoPaths
@@ -723,6 +736,9 @@
       update(selected);
     });
     controls.append(picker, chatterPicker.element, engagement, classification, status);
+    if (settings.responsive) {
+      global.SunDataLayout.redrawOnResize(chart, () => renderSankeyChart(chart, data, selected, settings));
+    }
     update(selected);
   }
 
@@ -776,14 +792,19 @@
     if (settings.rowOrder === "similarity") rows = similarityOrder(rows);
 
     const compact = Boolean(settings.compact);
-    const cellWidth = Math.max(
-      compact ? 16 : 18,
-      Math.min(compact ? 28 : 32, (compact ? 620 : 720) / selection.videos.length)
-    );
-    const cellHeight = compact ? 14 : 17;
-    const margin = compact
-      ? { top: 128, right: 24, bottom: 36, left: 165 }
-      : { top: 190, right: 35, bottom: 45, left: 205 };
+    const { margin, angle, cellWidth, cellHeight } = settings.responsive
+      ? global.SunDataLayout.heatmapSize(element, selection.videos.length)
+      : {
+          margin: compact
+            ? { top: 128, right: 24, bottom: 36, left: 165 }
+            : { top: 190, right: 35, bottom: 45, left: 205 },
+          angle: -55,
+          cellWidth: Math.max(
+            compact ? 16 : 18,
+            Math.min(compact ? 28 : 32, (compact ? 620 : 720) / selection.videos.length)
+          ),
+          cellHeight: compact ? 14 : 17
+        };
     const width = margin.left + selection.videos.length * cellWidth + margin.right;
     const height = margin.top + rows.length * cellHeight + margin.bottom;
     const maximum = global.d3.max(rows.flatMap((row) => row.values)) || 1;
@@ -819,7 +840,7 @@
       .data(selection.videos)
       .join("text")
       .attr("class", "sd-heatmap__column-label")
-      .attr("transform", (_, index) => `translate(${margin.left + index * cellWidth + cellWidth / 2},${margin.top - 10}) rotate(-55)`)
+      .attr("transform", (_, index) => `translate(${margin.left + index * cellWidth + cellWidth / 2},${margin.top - 10}) rotate(${angle})`)
       .attr("text-anchor", "start")
       .text((video) => {
         const limit = compact ? 23 : 34;
@@ -868,6 +889,21 @@
         );
       });
 
+    if (settings.responsive) {
+      svg.style("width", width + "px").style("margin", "auto");
+      const labels = svg.selectAll(".sd-heatmap__row-label, .sd-heatmap__column-label");
+      labels.selectAll("title").remove();
+      global.SunDataLayout.fit(svg.selectAll(".sd-heatmap__row-label"), margin.left - 12);
+      global.SunDataLayout.fit(svg.selectAll(".sd-heatmap__column-label"), 90);
+      labels.append("title").text(item => item.label);
+      global.SunDataLayout.details(element, svg.selectAll("rect"), function () {
+        return this.querySelector("title").textContent;
+      });
+      const binary = selection.field === "attendance";
+      const key = binary ? "Blue = attended" : `Messages · 0 to ${utils.formatCount(maximum)}`;
+      global.SunDataLayout.legend(element, key, binary);
+      return { users: rows.length };
+    }
     const legend = svg.append("g").attr("transform", `translate(${margin.left},${height - 20})`);
     legend.append("text")
       .attr("class", "sd-heatmap__legend-label")
@@ -934,6 +970,9 @@
       update(selected);
     });
     controls.append(picker, chatterPicker.element, engagement, order, status);
+    if (settings.responsive) {
+      global.SunDataLayout.redrawOnResize(chart, () => renderHeatmapChart(chart, data, selected, settings));
+    }
     update(selected);
   }
 

@@ -634,7 +634,18 @@
     shell.append(controls, chart);
     element.append(shell);
 
+    let matrix;
+    function drawMatrix() {
+      if (!matrix) return;
+      global.SunDataCommunity.renderOverlap(chart, matrix, {
+        height: settings.height,
+        width: settings.responsive ? chart.clientWidth : undefined,
+        showVideoPicker: false
+      });
+    }
+
     function update(selected) {
+      matrix = null;
       status.textContent = `${selected.size} video${selected.size === 1 ? "" : "s"} compared`;
       if (selected.size === 0) {
         chart.replaceChildren();
@@ -644,12 +655,11 @@
         chart.append(empty);
         return;
       }
-      global.SunDataCommunity.renderOverlap(chart, buildOverlap(data, selected), {
-        height: settings.height,
-        showVideoPicker: false
-      });
+      matrix = buildOverlap(data, selected);
+      drawMatrix();
     }
 
+    if (settings.responsive) global.SunDataLayout.redrawOnResize(chart, drawMatrix);
     const picker = createCatalogPicker(data.videos, startingIds, {
       maxSelected: settings.maxSelected,
       summaryPrefix: "Compare",

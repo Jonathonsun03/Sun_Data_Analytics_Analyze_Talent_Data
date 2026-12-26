@@ -47,3 +47,16 @@ label margins and row height without changing the full report presentation.
 D3 is vendored locally so generated reports remain reproducible and usable
 without a CDN. Update the filename and the matching dependency version in
 `r_scripts/lib/plots/domains/audience/viewer_activity.R` when upgrading D3.
+
+## Community dashboard layout
+
+`lib/community_layout.js` loads before the D3 renderers. Its
+`SunDataLayout.shape` observes Overview containers. The explorer entrypoints
+`publish` and `explorer` coordinate a single applied dataset, including when
+Shiny inserts the outputs out of order. Only the first visible render chooses
+the narrow defaults. `redrawOnResize` redraws a chart without rebuilding its
+pickers. The overlap renderer reuses its computed matrix on resize.
+
+The dashboard supplies the scoped typography, container queries and frame
+styles in `community-dashboard.css`. Standalone reports retain their original
+dataset registry and sizing. The dashboard README describes browser validation.

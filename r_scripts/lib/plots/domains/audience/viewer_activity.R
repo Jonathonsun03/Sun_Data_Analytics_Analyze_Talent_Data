@@ -107,11 +107,12 @@ viewer_activity_bipartite_ggplot <- function(network, label_count = 15L) {
 .viewer_activity_d3_dependency <- function() {
   htmltools::htmlDependency(
     name = "sun-data-viewer-activity",
-    version = "1.8.1",
+    version = "1.9.0",
     src = c(file = normalizePath(here::here("js"), mustWork = TRUE)),
     script = c(
       "vendor/d3.v7.9.0.min.js",
       "lib/viewer_activity_network.js",
+      "lib/community_layout.js",
       "lib/community_shape.js",
       "lib/video_explorer.js",
       "lib/chatter_relationship_views.js"
@@ -382,7 +383,8 @@ viewer_activity_community_shape_prep <- function(
 viewer_activity_community_shape_d3 <- function(
   community_shape,
   view = c("segments", "landscape", "overlap"),
-  height = NULL
+  height = NULL,
+  layer_colors = NULL
 ) {
   if (!requireNamespace("htmltools", quietly = TRUE)) {
     stop("Install the htmltools package to render the D3 community charts.", call. = FALSE)
@@ -398,7 +400,7 @@ viewer_activity_community_shape_d3 <- function(
 
   payload_data <- switch(
     view,
-    segments = list(rows = community_shape$segments),
+    segments = list(rows = community_shape$segments, colors = as.list(layer_colors)),
     landscape = list(
       cells = community_shape$landscape,
       breadth = community_shape$breadth_levels,
@@ -579,6 +581,55 @@ viewer_activity_video_explorer_prep <- function(
   )
 }
 
+viewer_activity_explorer_payload <- function(explorer_data, dataset_id, widget_id, dashboard_registry) {
+  registry <- if (is.null(dashboard_registry)) {
+    .viewer_activity_d3_state$published_datasets
+  } else {
+    dashboard_registry
+  }
+  include_data <- !exists(
+    dataset_id,
+    envir = registry,
+    inherits = FALSE
+  )
+  data_tags <- htmltools::tagList()
+  if (include_data) {
+    payload <- jsonlite::toJSON(
+      explorer_data,
+      dataframe = "rows",
+      matrix = "rowmajor",
+      auto_unbox = TRUE,
+      na = "null",
+      digits = NA
+    )
+    payload <- gsub("</", "<\\/", payload, fixed = TRUE)
+    data_id <- paste0(widget_id, "-data")
+    publish <- if (is.null(dashboard_registry)) {
+      "window.SunDataVideoExplorerDatasets = window.SunDataVideoExplorerDatasets || {}; window.SunDataVideoExplorerDatasets[%s] = JSON.parse(document.getElementById(%s).textContent);"
+    } else {
+      "SunDataLayout.publish(%s, document.getElementById(%s));"
+    }
+    data_tags <- htmltools::tagList(
+      htmltools::tags$script(
+        id = data_id,
+        type = "application/json",
+        htmltools::HTML(payload)
+      ),
+      htmltools::tags$script(htmltools::HTML(sprintf(
+        publish,
+        jsonlite::toJSON(dataset_id, auto_unbox = TRUE),
+        jsonlite::toJSON(data_id, auto_unbox = TRUE)
+      )))
+    )
+    assign(
+      dataset_id,
+      TRUE,
+      envir = registry
+    )
+  }
+  data_tags
+}
+
 viewer_activity_video_explorer_d3 <- function(
   explorer_data,
   view = c("network", "overlap", "sankey", "heatmap"),
@@ -589,7 +640,8 @@ viewer_activity_video_explorer_d3 <- function(
   max_users = 100L,
   label_count = 18L,
   height = NULL,
-  compact = FALSE
+  compact = FALSE,
+  dashboard_registry = NULL
 ) {
   if (!requireNamespace("htmltools", quietly = TRUE)) {
     stop("Install the htmltools package to render the D3 video explorer.", call. = FALSE)
@@ -619,41 +671,7 @@ viewer_activity_video_explorer_d3 <- function(
 
   .viewer_activity_d3_state$widget_id <- .viewer_activity_d3_state$widget_id + 1L
   widget_id <- paste0("viewer-activity-video-explorer-", view, "-", .viewer_activity_d3_state$widget_id)
-  include_data <- !exists(
-    dataset_id,
-    envir = .viewer_activity_d3_state$published_datasets,
-    inherits = FALSE
-  )
-  data_tags <- htmltools::tagList()
-  if (include_data) {
-    payload <- jsonlite::toJSON(
-      explorer_data,
-      dataframe = "rows",
-      matrix = "rowmajor",
-      auto_unbox = TRUE,
-      na = "null",
-      digits = NA
-    )
-    payload <- gsub("</", "<\\/", payload, fixed = TRUE)
-    data_id <- paste0(widget_id, "-data")
-    data_tags <- htmltools::tagList(
-      htmltools::tags$script(
-        id = data_id,
-        type = "application/json",
-        htmltools::HTML(payload)
-      ),
-      htmltools::tags$script(htmltools::HTML(sprintf(
-        "window.SunDataVideoExplorerDatasets = window.SunDataVideoExplorerDatasets || {}; window.SunDataVideoExplorerDatasets[%s] = JSON.parse(document.getElementById(%s).textContent);",
-        jsonlite::toJSON(dataset_id, auto_unbox = TRUE),
-        jsonlite::toJSON(data_id, auto_unbox = TRUE)
-      )))
-    )
-    assign(
-      dataset_id,
-      TRUE,
-      envir = .viewer_activity_d3_state$published_datasets
-    )
-  }
+  data_tags <- viewer_activity_explorer_payload(explorer_data, dataset_id, widget_id, dashboard_registry)
   renderer <- switch(
     view,
     network = "renderNetwork",
@@ -670,11 +688,16 @@ viewer_activity_video_explorer_d3 <- function(
     height = height,
     compact = isTRUE(compact)
   )
+  initialize <- if (is.null(dashboard_registry)) {
+    "SunDataVideoExplorer.%s(document.getElementById(%s), window.SunDataVideoExplorerDatasets[%s], %s);"
+  } else {
+    "SunDataLayout.explorer(SunDataVideoExplorer.%s, document.getElementById(%s), %s, %s);"
+  }
   widget <- htmltools::tagList(
     data_tags,
     htmltools::tags$div(id = widget_id),
     htmltools::tags$script(htmltools::HTML(sprintf(
-      "SunDataVideoExplorer.%s(document.getElementById(%s), window.SunDataVideoExplorerDatasets[%s], %s);",
+      initialize,
       renderer,
       jsonlite::toJSON(widget_id, auto_unbox = TRUE),
       jsonlite::toJSON(dataset_id, auto_unbox = TRUE),

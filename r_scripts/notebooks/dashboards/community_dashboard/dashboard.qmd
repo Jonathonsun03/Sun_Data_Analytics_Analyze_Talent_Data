@@ -159,7 +159,7 @@ htmltools::attachDependencies(htmltools::tags$div(
   )
 ), htmltools::htmlDependency(
   name = "community-dashboard",
-  version = "1.0.1",
+  version = "1.1.0",
   src = c(file = normalizePath(here::here(
     "r_scripts", "notebooks", "dashboards", "community_dashboard"
   ))),
@@ -195,7 +195,18 @@ htmltools::attachDependencies(htmltools::tagList(
       selected = c("Drop-in", "Returning", "Regular"),
       inline = TRUE
     ),
-    plotly::plotlyOutput("community_layer_flow", height = "640px"),
+    selectInput(
+      "community_stage", "Flow stages",
+      choices = c(
+        "Automatic" = "auto", "Full diagram" = "full", "Layers → Topics" = "layers",
+        "Topics → Tags" = "topics", "Tags → Streams" = "tags"
+      ),
+      selectize = FALSE
+    ),
+    htmltools::tags$div(
+      class = "community-stage-frame",
+      plotly::plotlyOutput("community_layer_flow", height = "640px")
+    ),
     class = "community-primary-section"
   ),
   community_section(
@@ -511,6 +522,7 @@ output$community_segments <- renderUI({
     viewer_activity_community_shape_d3(
       data$community_shape,
       view = "segments",
+      layer_colors = dashboard_layer_colors(),
       height = 240L
     )
   )
@@ -528,15 +540,11 @@ output$community_landscape <- renderUI({
   )
 })
 
-community_dataset_id <- function(view) {
-  paste(
-    "community",
-    session$token,
-    isolate(input$community_apply_filters),
-    view,
-    sep = "-"
-  )
-}
+# All three outputs share one publication within this session and applied scope.
+community_publication <- reactive({
+  community_scope_reactive()
+  list(id = paste0("community-", input$community_apply_filters), registry = new.env(parent = emptyenv()))
+})
 
 output$community_sankey <- renderUI({
   data <- community_data_reactive()
@@ -545,7 +553,8 @@ output$community_sankey <- renderUI({
     viewer_activity_video_explorer_d3(
       community_details$explorer(),
       view = "sankey",
-      dataset_id = community_dataset_id("sankey"),
+      dataset_id = community_publication()$id,
+      dashboard_registry = community_publication()$registry,
       initial_video_count = 10L,
       max_selected = 16L,
       max_users = 24L,
@@ -564,11 +573,20 @@ community_layer_rows <- reactive({
   rows
 })
 
-output$community_layer_flow <- plotly::renderPlotly({
+community_flow <- reactive({
   rows <- community_layer_rows()
-  if (is.null(rows) || nrow(rows) == 0L) return(NULL)
-  tags <- community_details$tags()
-  dashboard_community_layer_sankey(dashboard_community_layer_flow(rows, tags))
+  if (is.null(rows) || !nrow(rows)) return(NULL)
+  dashboard_community_layer_flow(rows, community_details$tags())
+})
+
+output$community_layer_flow <- plotly::renderPlotly({
+  flow <- community_flow()
+  validate(need(!is.null(flow), "Select a layer with recorded attendance."))
+  stage <- req(input$community_stage)
+  if (stage == "auto") {
+    stage <- if (isTRUE(input$community_narrow)) "layers" else "full"
+  }
+  dashboard_community_layer_sankey(flow, stage)
 })
 
 output$community_layer_table <- DT::renderDataTable({
@@ -598,7 +616,8 @@ output$community_heatmap <- renderUI({
     viewer_activity_video_explorer_d3(
       community_details$explorer(),
       view = "heatmap",
-      dataset_id = community_dataset_id("heatmap"),
+      dataset_id = community_publication()$id,
+      dashboard_registry = community_publication()$registry,
       initial_video_count = 10L,
       max_selected = 18L,
       max_users = 20L,
@@ -615,7 +634,8 @@ output$community_overlap <- renderUI({
     viewer_activity_video_explorer_d3(
       community_details$explorer(),
       view = "overlap",
-      dataset_id = community_dataset_id("overlap"),
+      dataset_id = community_publication()$id,
+      dashboard_registry = community_publication()$registry,
       initial_video_count = 12L,
       max_selected = 20L,
       height = 560L
