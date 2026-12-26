@@ -21,6 +21,7 @@ dashboard_creator_overview <- function(
   data$selection <- list(
     database_path = database_path,
     backend = backend,
+    revision = selected$revision,
     talent = selected$talent_code,
     name = name,
     start_date = start_date,
@@ -44,7 +45,12 @@ dashboard_creator_files <- function(selection, scope) {
   dashboard_snapshot_files(con, selection$talent, scope, selection$start_date, selection$end_date)
 }
 
-dashboard_creator_lifecycle <- function(data) {
+dashboard_creator_lifecycle <- function(data, prepared = NULL) {
+  if (!is.null(prepared)) {
+    data$lifecycle <- prepared$lifecycle
+    data$precomputed_charts <- prepared$charts
+    return(data)
+  }
   selection <- data$selection
   files <- dashboard_creator_files(selection, "lifecycle")
   data$lifecycle <- dashboard_build_lifecycle_data(
@@ -67,19 +73,24 @@ dashboard_creator_audience <- function(data) {
   data
 }
 
-dashboard_creator_content <- function(data) {
+dashboard_creator_content <- function(data, prepared = NULL) {
   analytics <- data$source_data$analytics
   monetary <- data$source_data$monetary
   content <- dashboard_video_content(analytics, monetary, data$selection$name, c("live", "video", "short"))
   data$source_data$content <- content
+  if (!is.null(prepared)) {
+    data$precomputed_charts <- prepared$charts
+    return(c(data, prepared$content))
+  }
   c(data, dashboard_content_results(analytics, monetary, content, reference_day = "Monday", min_topic_n = 3))
 }
 
 dashboard_creator_tabs <- function(applied_data) {
+  prepared <- shiny::reactive(dashboard_creator_read(applied_data()$selection))
   lifecycle <- shiny::reactive({
     data <- applied_data()
     shiny::withProgress(message = "Calculating video performance over time", {
-      dashboard_creator_lifecycle(data)
+      dashboard_creator_lifecycle(data, prepared())
     })
   })
   audience <- shiny::reactive({
@@ -88,7 +99,7 @@ dashboard_creator_tabs <- function(applied_data) {
       dashboard_creator_audience(data)
     })
   })
-  content <- shiny::reactive(dashboard_creator_content(applied_data()))
+  content <- shiny::reactive(dashboard_creator_content(applied_data(), prepared()))
   story <- shiny::reactive({
     data <- content()
     data$audience_summary <- audience()$audience_summary

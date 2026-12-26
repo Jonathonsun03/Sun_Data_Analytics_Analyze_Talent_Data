@@ -152,3 +152,42 @@ SDA_DASHBOARD_SOCKET_OWNER. Check service access from CT 105 separately.
 If reverting, restore the client settings first and then on CT 104 run
 `systemctl --user disable --now sda-dashboard-reader.socket` and
 `systemctl --user stop sda-dashboard-reader.service`.
+
+## Nightly Creator Performance and Content Strategy
+
+CT 104 can prepare the common full-history selection once after the PostgreSQL
+dashboard publisher. This uses the same R code as Shiny and migration 010's
+read-only revision information. No new writer role, database migration or
+timer is required. The existing nightly service runs the extra command as
+jonathon. An optional cache failure is logged and does not block the subtitle
+handoff. Inspect the journal for skipped creators and stale data.
+
+From the Analysis checkout as the analytics operator, check the mount, reader,
+control settings and existing publication, then run the first build.
+
+```bash
+TZ=UTC Rscript --vanilla r_scripts/tests/test_creator_precomputed.R
+TZ=UTC Rscript --vanilla r_scripts/run/precompute_creator_tabs.R
+```
+
+Run again to verify that current creators are skipped. Check that CT 105's
+service account sees the same private `creator-tabs` directory under
+`SDA_DASHBOARD_PG_SOCKET`. Verify the current dashboard publisher finishes
+before this step, the nightly unit is inactive, and HOME points to the
+analytics account. Preserve any prior drop-in. From the repository root
+install the candidate on CT 104 with administrator access.
+
+```bash
+drop=talent_analytics_nightly.service.d/zzzz-creator-tabs.conf
+sudo install -m 0644 "config/systemd/$drop" "/etc/systemd/system/$drop"
+sudo systemctl daemon-reload
+systemctl show talent_analytics_nightly.service -p User -p ExecStartPost
+```
+
+Confirm that the Creator command follows `sda-publish-dashboard.service`.
+Do not restart ingestion for this deployment. Check the next nightly journal
+and verify the published files match the new revision. Deploy the matching
+[Creator reader](../../../r_scripts/lib/dashboard/README.md#nightly-creator-tab-results)
+to CT 105. To roll back, restore the previous Creator reader and rendered
+document, remove only the new drop-in or restore its predecessor, then reload
+systemd. The previous PostgreSQL publisher needs no changes.

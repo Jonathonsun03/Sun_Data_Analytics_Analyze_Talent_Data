@@ -350,3 +350,42 @@ bounded day per creator before retrieving the wide rows.
    Check memory and authorization before increasing capacity.
 4. Restore the previous code and rendered files together for rollback.
    Older readers ignore the optional PostgreSQL tables.
+
+## Nightly Creator tab results
+
+The [nightly integration](../../../bin/linux/analytics/README.md#nightly-creator-performance-and-content-strategy)
+runs `r_scripts/run/precompute_creator_tabs.R`. Its private library
+`data/creator_publish.R` calls the existing Overview, lifecycle, content and
+chart functions. It checks processing policy before work, between expensive
+stages and before publication. It skips paused creators, missing snapshots
+and current results. An interrupted write leaves the previous file intact.
+A change to the source revision during preparation prevents replacement.
+
+The R-only v1 interface is one compressed RDS per creator in
+`Processed/pg-client/creator-tabs/<talent_code>.rds`. CT 104 resolves the
+DataLake through the project helper. A forwarded reader uses the same
+subdirectory of its configured private PostgreSQL socket directory. Keep
+the directory at 0700, the files at 0600 and the entire tree outside web
+assets. Only trusted code under the shared dashboard identity may write here.
+Never load a user-supplied file. When metric or chart semantics change, bump
+the version in `dashboard_creator_key()` and rebuild.
+
+Shiny checks authorization before applying the overview selection. The
+revision comes from the same repeatable-read transaction as its input data.
+`data/creator_precomputed.R` requires exact creator, dates, format version and
+source revisions. A session reads one bundle when the first dependent tab
+opens. It contains lifecycle summaries, age curves, leaders, content and
+schedule results and up to nine Plotly payloads. The reader creates widgets
+with local dependencies. A Plotly version mismatch uses live rendering of
+the prepared metrics. Unavailable or mismatched bundles, DuckDB and custom
+ranges use the existing calculations. An open session retains the applied
+selection until Apply.
+
+For the CT 105 file deployment, preserve the live checkout and rendered HTML.
+Ship `load.R`, `data/{cache,sources,creator_session,creator_precomputed}.R`
+and `r_scripts/notebooks/dashboards/talent_dashboard/dashboard.qmd` together.
+Re-render through the existing Creator service. Check an authorized creator
+against the live functions without the optional prepared argument, then
+test a seven-day Apply, a denied selection and a second session. Compare
+all five Performance charts, the four Strategy charts and both selectors.
+Check the initial tab in both orders because the lifecycle result is shared.

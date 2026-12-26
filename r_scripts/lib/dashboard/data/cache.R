@@ -22,6 +22,10 @@ dashboard_revision <- function(database) {
   if (!inherits(database, "dashboard_postgres")) return(NULL)
   con <- dash_data_postgres_reader()
   on.exit(DBI::dbDisconnect(con), add = TRUE)
+  dashboard_connection_revision(con)
+}
+
+dashboard_connection_revision <- function(con) {
   if (!dashboard_has_versions(con)) return(NULL)
   DBI::dbGetQuery(
     con,

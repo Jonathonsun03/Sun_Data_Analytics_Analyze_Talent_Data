@@ -251,7 +251,11 @@ dashboard_load_unified_database <- function(
       data.frame(raw_label = character(), canonical_label = character())
     }
   )
-  if (inherits(con, "PqConnection")) DBI::dbCommit(con)
+  revision <- NULL
+  if (inherits(con, "PqConnection")) {
+    if (scope == "latest") revision <- dashboard_connection_revision(con)
+    DBI::dbCommit(con)
+  }
   canonical_tag_lookup <- stats::setNames(
     tag_mapping$canonical_label,
     tag_mapping$raw_label
@@ -301,6 +305,7 @@ dashboard_load_unified_database <- function(
     talent_code = talent_code,
     talent_name = talent_row$talent_name[[1]],
     talent_files = files,
+    revision = revision,
     latest_analytics = latest_analytics,
     title_classifications = titles
   )

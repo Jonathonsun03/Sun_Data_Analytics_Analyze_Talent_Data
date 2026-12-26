@@ -741,37 +741,37 @@ output$overview_top_videos <- dashboard_render_ui(function() {
 
 output$creator_latest_views_age <- dashboard_render_plotly(function() {
   data <- creator_tabs$lifecycle()
-  dashboard_lifecycle_latest_views_age_plot(data, dashboard_talent_label(data))
+  dashboard_creator_chart(data, "age")
 }, empty_message = "Lifecycle data is unavailable for the active filters.")
 output$creator_recent_vs_lifetime <- dashboard_render_plotly(function() {
   data <- creator_tabs$lifecycle()
-  dashboard_lifecycle_recent_vs_lifetime_plot(data, dashboard_talent_label(data))
+  dashboard_creator_chart(data, "momentum")
 }, empty_message = "Lifecycle data is unavailable for the active filters.")
 output$creator_lifecycle_guide <- dashboard_render_ui(dashboard_lifecycle_classification_guide)
 output$creator_short_lifecycle <- dashboard_render_plotly(function() {
   data <- creator_tabs$lifecycle()
-  dashboard_lifecycle_type_age_curve_plot(data, dashboard_talent_label(data), "short")
+  dashboard_creator_chart(data, "short")
 }, empty_message = "Lifecycle curve data is unavailable for the active filters.")
 output$creator_video_lifecycle <- dashboard_render_plotly(function() {
   data <- creator_tabs$lifecycle()
-  dashboard_lifecycle_type_age_curve_plot(data, dashboard_talent_label(data), "video")
+  dashboard_creator_chart(data, "video")
 }, empty_message = "Lifecycle curve data is unavailable for the active filters.")
 output$creator_live_lifecycle <- dashboard_render_plotly(function() {
   data <- creator_tabs$lifecycle()
-  dashboard_lifecycle_type_age_curve_plot(data, dashboard_talent_label(data), "live")
+  dashboard_creator_chart(data, "live")
 }, empty_message = "Lifecycle curve data is unavailable for the active filters.")
 
 output$strategy_topic_performance <- dashboard_render_ui(function() {
   data <- creator_tabs$content()
-  dashboard_topic_performance_plot(data, dashboard_talent_label(data))
+  dashboard_creator_chart(data, "topics")
 })
 output$strategy_tag_performance <- dashboard_render_ui(function() {
   data <- creator_tabs$content()
-  dashboard_tag_performance_plot(data, dashboard_talent_label(data))
+  dashboard_creator_chart(data, "tags")
 })
 output$strategy_topic_longevity <- dashboard_render_plotly(function() {
   data <- creator_tabs$lifecycle()
-  dashboard_lifecycle_topic_longevity_plot(data, dashboard_talent_label(data))
+  dashboard_creator_chart(data, "longevity")
 }, empty_message = "Lifecycle data is unavailable for the active filters.")
 strategy <- dashboard_strategy_selections(dashboard_data_reactive)
 
@@ -830,7 +830,7 @@ output$strategy_tag_videos <- dashboard_render_ui(function() {
   )
 }, empty_message = "No videos match the selected tag.")
 output$strategy_collaboration_performance <- dashboard_render_ui(function() {
-  dashboard_collaboration_performance_compact_plot(creator_tabs$content())
+  dashboard_creator_chart(creator_tabs$content(), "collaboration")
 })
 
 output$schedule_day_of_week_deviation <- dashboard_render_ui(function() {
