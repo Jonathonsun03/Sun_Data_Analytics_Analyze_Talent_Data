@@ -179,7 +179,8 @@ dashboard date window.
 ## Contextual navigation and access audit
 
 The existing [Applications portal](https://apps.sun-dataanalytics.com/)
-remains Home. The header includes All applications. Links open a new tab
+remains Home. Select the header logo to open All applications in the current
+tab. Access dialogs retain a text link. Contextual links open a new tab
 without an opener or a referrer. Back to results closes the child tab. If
 the browser prevents closing, switch to the original tab. That tab retains
 its Shiny session, filters, table state and scroll position. Closing it,

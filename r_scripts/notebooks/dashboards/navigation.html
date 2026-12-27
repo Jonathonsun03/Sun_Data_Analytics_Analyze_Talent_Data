@@ -1,6 +1,8 @@
 <meta name="referrer" content="no-referrer">
 <style>
-#quarto-dashboard-header .sda-links {display:flex;flex-direction:column;line-height:1.25;font-size:.78rem}
+#quarto-dashboard-header .sda-links {line-height:1.25;font-size:.78rem}
+#quarto-dashboard-header .sda-home {display:inline-flex;flex:none;align-items:center;justify-content:center;min-width:44px;min-height:44px;border-radius:.35rem}
+#quarto-dashboard-header .sda-home:is(:hover,:focus-visible) {outline:2px solid currentColor;outline-offset:1px;color:inherit}
 #quarto-dashboard-header .sda-links :is(a,button) {color:inherit;background:none;border:0;text-decoration:underline;text-align:right;padding:.15rem 0;white-space:nowrap}
 .sda-context {text-underline-offset:.16em;text-decoration:underline}
 .sda-context[data-locked]::after {content:" 🔒";font-size:.8em}
@@ -15,8 +17,11 @@ body.sda-checking > :not(#sda-access) {visibility:hidden!important}
 @media(max-width:767px){
   #quarto-dashboard-header .navbar-brand-container {gap:.4rem;min-width:0}
   #quarto-dashboard-header .navbar-title-text a {font-size:.94rem;white-space:normal}
-  #quarto-dashboard-header .dashboard-logo {display:none}
   #quarto-dashboard-header .sda-links :is(a,button) {padding:.38rem 0}
+}
+@media(max-width:360px){
+  #quarto-dashboard-header .sda-links button {white-space:normal;max-width:5rem}
+  #quarto-dashboard-header .navbar-title-text a {overflow-wrap:anywhere}
 }
 </style>
 <template id="sda-access-template">
@@ -34,23 +39,34 @@ document.addEventListener("DOMContentLoaded", () => {
   const dialog = document.querySelector("#sda-access");
   const action = dialog.querySelector("button");
   const linked = new URLSearchParams(location.search).get("sda_from") === "results";
-  const controls = document.createElement("div");
-  controls.className = "sda-links";
+  const logo = brand?.querySelector(".dashboard-logo");
   const home = dialog.querySelector("a").cloneNode(true);
-  controls.append(home);
-  (brand || document.body).prepend(controls);
+  if (logo) {
+    home.className = "sda-home";
+    home.title = home.textContent;
+    home.setAttribute("aria-label", logo.alt + " — " + home.textContent);
+    logo.removeAttribute("title");
+    logo.replaceWith(home);
+    home.replaceChildren(logo);
+  }
+  if (linked || !logo) {
+    const controls = document.createElement("div");
+    controls.className = "sda-links";
+    if (!logo) controls.append(home);
+    (brand || document.body).prepend(controls);
+    if (linked) {
+      const back = document.createElement("button");
+      back.type = "button";
+      back.textContent = "← Back to results";
+      back.onclick = goBack;
+      controls.prepend(back);
+    }
+  }
   function goBack() {
     window.close();
     setTimeout(() => {
       notice("return");
     }, 250);
-  }
-  if (linked) {
-    const back = document.createElement("button");
-    back.type = "button";
-    back.textContent = "← Back to results";
-    back.onclick = goBack;
-    controls.prepend(back);
   }
   const messages = {
     access: ["Access required", "Your account doesn’t have access to this page. Please contact your administrator to request access."],
