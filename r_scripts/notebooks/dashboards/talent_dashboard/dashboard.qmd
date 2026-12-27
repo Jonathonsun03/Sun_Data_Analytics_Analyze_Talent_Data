@@ -488,7 +488,10 @@ cat(
 
 # Refresh catalog metadata for every new Shiny session. The setup context is
 # process-wide and can remain alive across multiple daily ingestions.
-dashboard_talents <- dash_data_creator_catalog(dashboard_database_path, dashboard_backend)
+dashboard_talents <- dashboard_stage(
+  "creator.catalog", dash_data_creator_catalog(dashboard_database_path, dashboard_backend)
+)
+secondary_ready <- dashboard_after_flush(session)
 
 dashboard_session_access <- dashboard_session_grants(
   session$request,
@@ -509,7 +512,7 @@ dashboard_live_talents <- dashboard_catalog_refresh(
   dashboard_talents,
   function() dash_data_creator_catalog(dashboard_database_path, dashboard_backend)
 )
-selection_cache <- dashboard_session_cache(dashboard_database_path)
+selection_cache <- dashboard_session_cache(dashboard_database_path, operation = "creator")
 
 output$dashboard_identity <- renderUI({
   if (!dashboard_session_access$authorized) {
@@ -670,7 +673,11 @@ dashboard_data_reactive <- eventReactive(
         dashboard_session_access, input$talent, list(start_date, end_date),
         dashboard_creator_overview(
           dashboard_database_path, input$talent, start_date, end_date, dashboard_backend
-        )
+        ),
+        prepared = function(revision) dashboard_overview_read(list(
+          backend = dashboard_backend, talent = input$talent, revision = revision,
+          start_date = start_date, end_date = end_date
+        ))
       )
     })
   },
@@ -718,14 +725,17 @@ output$overview_average_views <- dashboard_render_ui(function() {
 })
 output$overview_performance_over_time <- dashboard_render_ui(function() {
   data <- dashboard_data_reactive()
-  dashboard_monthly_performance_plot(data, dashboard_talent_label(data))
+  dashboard_stage("creator.chart", dashboard_monthly_performance_plot(data, dashboard_talent_label(data)))
 })
 output$overview_engagement_distribution <- dashboard_render_ui(function() {
   data <- dashboard_data_reactive()
-  dashboard_content_engagement_plot(data, dashboard_talent_label(data))
+  secondary_ready()
+  dashboard_stage("creator.engagement", dashboard_content_engagement_plot(data, dashboard_talent_label(data)))
 })
 output$overview_top_videos <- dashboard_render_ui(function() {
-  dashboard_video_table(dashboard_data_reactive())
+  data <- dashboard_data_reactive()
+  secondary_ready()
+  dashboard_stage("creator.rankings", dashboard_video_table(data))
 })
 
 output$creator_latest_views_age <- dashboard_render_plotly(function() {

@@ -25,6 +25,14 @@ check_postgres_dashboard <- function() {
   videos <- dashboard_individual_video_catalog(db, code)
   history <- dashboard_load_individual_video_history(db, code, videos$video_id[1])
   stopifnot(nrow(history) > 0L)
+  for (attempt in 1:2) {
+    catalog_reader <- dashboard_video_reader(db, "video_catalog")
+    history_reader <- dashboard_video_reader(db, "video_history")
+    stopifnot(
+      identical(catalog_reader(access, code), videos),
+      identical(history_reader(access, code, videos$video_id[1]), history)
+    )
+  }
   track <- DBI::dbGetQuery(
     con,
     "SELECT talent_code, video_id FROM text.subtitle_sentence_units LIMIT 1"
@@ -41,6 +49,16 @@ check_postgres_dashboard <- function() {
   overview <- dashboard_load_community_data(
     db, chat$talent_code[active], day, day, backend = "postgres", defer_details = TRUE
   )
+  if (nrow(overview$available_videos)) {
+    video <- overview$available_videos$video_id[1]
+    stream <- dashboard_load_community_data(
+      db, chat$talent_code[active], day, day, backend = "postgres",
+      defer_details = TRUE, video_id = video
+    )
+    rows <- overview$activity[overview$activity$video_id == video, ]
+    rownames(rows) <- NULL
+    stopifnot(identical(rows, stream$activity))
+  }
   scope <- function() list(talent_code = chat$talent_code[active])
   details <- dashboard_community_details(function() overview, scope, db, "postgres")
   shiny::isolate({

@@ -392,7 +392,7 @@ its own `dashboard_session_cache()` from `data/cache.R`. Creator, Company,
 Community and Portfolio retain the last successful selection per operation.
 Access is checked before lookup. The key includes allowed and requested codes,
 applied filters and committed source revisions. Portfolio history and content
-are separate. No results pass between users. Creator and Company reuse the
+are separate. Company and Portfolio keep session-only results. Creator and Company reuse the
 session catalog until the first 60-second refresh.
 
 PostgreSQL migration 010 in the Talent Repo enables revision tracking.
@@ -431,7 +431,7 @@ stages and before publication. It skips paused creators, missing snapshots
 and current results. An interrupted write leaves the previous file intact.
 A change to the source revision during preparation prevents replacement.
 
-The R-only interface is one compressed RDS per creator in
+The R-only tab interface is one compressed RDS per creator in
 `Processed/pg-client/creator-tabs/<talent_code>.rds`. CT 104 resolves the
 DataLake through the project helper. A forwarded reader uses the same
 subdirectory of its configured private PostgreSQL socket directory. Keep
@@ -443,7 +443,7 @@ the version in `dashboard_creator_key()` and rebuild.
 Shiny checks authorization before applying the overview selection. The
 revision comes from the same repeatable-read transaction as its input data.
 `data/creator_precomputed.R` requires exact creator, dates, format version and
-source revisions. A session reads one bundle when the first dependent tab
+source revisions. A session reads the tab bundle when the first dependent tab
 opens. It contains lifecycle summaries, age curves, leaders, content and
 schedule results and up to nine Plotly payloads in v1. With both migration
 011 triggers active, v2 also stores the demographic summary, daily country
@@ -472,3 +472,104 @@ Check the initial tab in both orders because the lifecycle result is shared.
 Check the Audience table, trends, daily map frames and Recommendations in
 both tab orders. For rollback restore the prior reader, builder and rendered
 files together. Leave the additive triggers enabled and rebuild the bundles.
+
+## Overview and Video rollout for Proxmox
+
+The December 27 investigation found storage stalls as well as application work.
+Keep the host workload unchanged during the application comparison.
+
+- Deploy the matching Analysis checkout to CT 104 and the dashboard runtimes
+  on CT 105 (Creator), 111 (Video) and 112 (Community). Include the complete
+  dashboard library and loader, `lib/import_data/viewer_activity.R`, each
+  QMD and the shared `loading.html`. Preserve previous source, service settings
+  and rendered artifacts. Re-render and restart each service through its
+  existing release process. Check the effective checkout and configured socket.
+- Verify migration 010 and its source triggers, 011 for Audience, and 012's
+  raw subtitle and chat indexes on CT 104. No new migration or timer is needed.
+  Run `TZ=UTC Rscript --vanilla r_scripts/tests/check_postgres_dashboard.R`
+  against a published database. Check a chat-only and a cleaned video, transcript
+  search, exports, chart jumps, empty results, draft filters and all deferred tabs.
+- The existing nightly step above now writes `creator-tabs/<code>.overview.rds`
+  independently of the tab file. It contains the full default selection and
+  the source frames needed by later tabs. A current tab file alone does not
+  skip Overview preparation.
+- To include Community, set `SDA_COMMUNITY_PRECOMPUTE=1` on the CT 104 nightly
+  step and CT 112 reader. First verify private storage and available capacity.
+  Expose only the required `community-overview/<code>.rds` directory beneath
+  the configured socket directory to the reader, preferably read-only. Match
+  the dashboard account and 0700/0600 permissions above. These files contain
+  per-viewer activity and names needed by deferred views. Keep them out of
+  web roots and logs. Measure nightly duration, memory and disk pressure.
+  The default covers the creator's chat bounds, one minimum message, all
+  streams and the existing 16-video overlap limit. Stream links use bound SQL
+  predicates. Details still load on demand.
+- Run the existing precompute command after publication, repeat to verify
+  skips, and compare the files with live selections. `data/overview.R` checks
+  format 1, exact dates, code and revision. Change the format in both writer
+  and reader when inputs or metrics change. Missing, corrupt, custom-range
+  and stale results fall back to live computation. After a database restore
+  or socket repoint, retire old bundles and restart workers before serving.
+- For rollback disable Community preparation on both hosts, restore the
+  previous sources, settings and rendered files together, and restart.
+  The previous reader ignores the additional Overview files.
+
+### Cache and timing checks
+
+The trusted proxy and active-catalog intersection still establish grants per
+session. A new session reloads its talent catalog. Every cache call checks
+the supplied grants before reuse. The worker shares serialized data for
+Creator Overview, Community Overview, Video catalog and Video history across
+sessions with identical allowed codes, selected codes, operation, database,
+socket, filters and revision. Nightly files contain creator-scoped data only
+and are read after the same access check. No browser widgets or session
+registries enter this cache. Video matches the selected ID against the
+authorized catalog and caches full history before date filtering.
+
+`data/cache.R` keeps up to 16 entries and 64 MiB per R process, evicting
+least recently used entries. Larger results retain session reuse. Set
+`SDA_DASHBOARD_SHARED_CACHE=0` to disable worker sharing. Missing publications,
+paused codes and DuckDB use live reads. Creator and Community check the
+revision again after live computation before caching. `data/video_cache.R`
+reads the revision and rows in one repeatable-read transaction. Transcript
+sources lack revision triggers and stay live. SQL retains deterministic
+source numbering and R performs the final chronological sort.
+
+Set `SDA_DASHBOARD_TIMINGS=1` on test workers to log stage names and elapsed
+milliseconds. Inspect catalog, connection, revision, lookup, bundle, compute,
+query, preparation, chart and transcript stages where applicable. Hit markers
+distinguish session, shared and nightly results. Nested times overlap.
+Creator engagement and rankings, Community landscape and Video interval
+change wait for the first Shiny flush with their data.
+
+In an authorized browser console enable local User Timing marks with
+`sessionStorage.setItem("sdaTimings", "1")` and reload. Inspect
+`performance.getEntriesByType("mark").filter(m => m.name.startsWith("sda."))`.
+Times start at navigation. Compare connection, receipt, populated frames and
+transcript row draws. Frames approximate paint, so confirm chart interaction
+manually. Clear with `sessionStorage.removeItem("sdaTimings")` and reload.
+Do five or more fresh sessions, reloads and revisits per fixed selection on
+each release during quiet and busy periods. Record median, worst, publication,
+cache outcome and host disk pressure without emails, URLs or tokens.
+Check revoked and disjoint grants, same-day corrections and changed filters.
+
+### Local benchmark on December 27
+
+Synthetic PostgreSQL 17, private socket, UTC, seven timed calls per case
+after warm-up. Each call used a fresh selection cache within one R process.
+The baseline used 14502d7 or the unchanged live loader. Values are median
+and worst elapsed milliseconds. They exclude sign-in, talent catalog startup,
+browser rendering and production storage contention.
+
+| Server stage | Baseline | Nightly file or cold miss | Worker hit |
+| --- | ---: | ---: | ---: |
+| Creator Overview, 1,200 videos, one day | 773 / 1024 | 35 / 52 | 19 / 22 |
+| Community Overview, 120,000 activity rows | 1040 / 1290 | 314 / 427 | 110 / 261 |
+| Community stream, 100 matched rows | 872 / 1096 | 116 / 166 | 11 / 13 |
+| Video catalog, 1,200 titles | 22 / 39 | 26 / 53 | 12 / 13 |
+| Video history, one snapshot | 15 / 16 | 20 / 25 | 12 / 17 |
+| Chat-only transcript, 20,000 messages | 106 / 134 | 101 / 142 | Live only |
+
+The first two rows use nightly files with sharing disabled in the middle
+column. Video misses include revision checks and cache insertion. Their
+cost increased slightly. Transcript timing was mixed. Results matched the
+live data after ignoring the old R row names on the filtered stream.

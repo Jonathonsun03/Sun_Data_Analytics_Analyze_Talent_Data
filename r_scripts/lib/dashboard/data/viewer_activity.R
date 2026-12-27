@@ -52,19 +52,21 @@ dashboard_load_community_data <- function(
   con <- dash_data_community_reader(database_path, backend)
   on.exit(DBI::dbDisconnect(con), add = TRUE)
 
-  activity <- load_viewer_video_activity(
+  activity <- dashboard_stage("community.activity", load_viewer_video_activity(
     con,
     talent_code = talent_code,
     start_date = start_date,
     end_date = end_date,
-    minimum_messages = minimum_messages
-  )
-  available_videos <- load_available_live_videos(
+    minimum_messages = minimum_messages,
+    video_id = video_id
+  ))
+  available_videos <- dashboard_stage("community.streams", load_available_live_videos(
     con,
     talent_code = talent_code,
     start_date = start_date,
-    end_date = end_date
-  )
+    end_date = end_date,
+    video_id = video_id
+  ))
 
   if (!is.null(video_id)) {
     available_videos <- available_videos[available_videos$video_id %in% video_id, ]
@@ -88,10 +90,10 @@ dashboard_load_community_data <- function(
     ))
   }
 
-  community_shape <- viewer_activity_community_shape_prep(
+  community_shape <- dashboard_stage("community.prepare", viewer_activity_community_shape_prep(
     activity,
     max_overlap_videos = overlap_max_videos
-  )
+  ))
   result <- list(
     activity = activity,
     available_videos = available_videos,

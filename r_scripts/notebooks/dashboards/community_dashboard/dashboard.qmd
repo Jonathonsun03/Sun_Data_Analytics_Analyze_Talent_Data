@@ -302,7 +302,10 @@ community_section(
 
 # Reload the catalog for each session so permissions are intersected with the
 # current active-talent catalog rather than process-startup state.
-community_talents <- dashboard_community_talent_catalog(community_database_path, community_backend)
+community_talents <- dashboard_stage(
+  "community.catalog", dashboard_community_talent_catalog(community_database_path, community_backend)
+)
+secondary_ready <- dashboard_after_flush(session)
 community_session_access <- dashboard_session_grants(
   session$request,
   community_talents$talent_code
@@ -429,7 +432,7 @@ community_scope_reactive <- eventReactive(
   ignoreNULL = FALSE
 )
 
-community_cache <- dashboard_session_cache(community_database_path)
+community_cache <- dashboard_session_cache(community_database_path, operation = "community")
 community_data_reactive <- reactive({
   scope <- community_scope_reactive()
   req(dashboard_talent_is_authorized(scope$talent_code, community_session_access))
@@ -446,7 +449,8 @@ community_data_reactive <- reactive({
         end_date = scope$end_date,
         minimum_messages = scope$minimum_messages,
         video_id = scope$video, defer_details = TRUE
-      )
+      ),
+      prepared = function(revision) dashboard_community_read(scope, revision)
     )
     incProgress(0.85, detail = "Preparing community views")
     data
@@ -536,6 +540,7 @@ output$community_segments <- renderUI({
 
 output$community_landscape <- renderUI({
   data <- community_data_reactive()
+  secondary_ready()
   if (!community_has_data(data)) return(community_empty_state())
   htmltools::as.tags(
     viewer_activity_community_shape_d3(

@@ -3,14 +3,20 @@ dashboard_creator_overview <- function(
   database_path, talent, start_date, end_date, backend = c("duckdb", "postgres")
 ) {
   backend <- match.arg(backend)
-  selected <- dashboard_load_unified_database(database_path, talent, "latest", start_date, end_date, backend)
+  selected <- dashboard_stage(
+    "creator.query",
+    dashboard_load_unified_database(database_path, talent, "latest", start_date, end_date, backend)
+  )
   files <- selected$talent_files
   titles <- selected$title_classifications
   name <- selected$talent_name
-  prepared <- dashboard_prepare_snapshot(files, titles, name)
+  prepared <- dashboard_stage("creator.prepare", dashboard_prepare_snapshot(files, titles, name))
   analytics <- prepared$analytics
   monetary <- prepared$monetary
-  data <- dashboard_overview_results(analytics, monetary, top_n_videos = 20)
+  data <- dashboard_stage(
+    "creator.metrics",
+    dashboard_overview_results(analytics, monetary, top_n_videos = 20)
+  )
   data$overview <- dashboard_build_overview(analytics, monetary, NULL, name, "unified_db", database_path)
   data$source_data <- list(
     analytics = analytics,

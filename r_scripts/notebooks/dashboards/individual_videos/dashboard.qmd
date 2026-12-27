@@ -288,7 +288,10 @@ htmltools::div(
 #| context: server
 #| include: false
 
-dashboard_talents <- dashboard_unified_talent_catalog(dashboard_database_path)
+dashboard_talents <- dashboard_stage(
+  "video.catalog", dashboard_unified_talent_catalog(dashboard_database_path)
+)
+secondary_ready <- dashboard_after_flush(session)
 dashboard_session_access <- dashboard_session_grants(
   session$request,
   dashboard_talents$talent_code
@@ -317,13 +320,12 @@ entry <- dashboard_navigation(
   session, dashboard_session_access, "video", dashboard_allowed_talent_choices
 )
 
+video_catalog_cache <- dashboard_video_reader(dashboard_database_path, operation = "video_catalog")
+video_history_cache <- dashboard_video_reader(dashboard_database_path, operation = "video_history")
 authorized_video_catalog <- reactive({
   req(dashboard_session_access$authorized)
   req(dashboard_talent_is_authorized(input$talent, dashboard_session_access))
-  dashboard_individual_video_catalog(
-    database_path = dashboard_database_path,
-    talent_code = input$talent
-  )
+  video_catalog_cache(dashboard_session_access, input$talent)
 })
 
 initial_video <- reactiveVal(TRUE)
@@ -381,11 +383,7 @@ video_history_raw <- reactive({
   req(identical(selected$video_id[[1]], input$video))
 
   shiny::withProgress(message = "Loading video history", {
-    dashboard_load_individual_video_history(
-      database_path = dashboard_database_path,
-      talent_code = input$talent,
-      video_id = input$video
-    )
+    video_history_cache(dashboard_session_access, input$talent, input$video)
   })
 })
 
@@ -395,11 +393,9 @@ video_transcript <- reactive({
   selected <- selected_video_row()
   req(identical(selected$video_id[[1]], input$video))
 
-  dashboard_load_individual_video_transcript(
-    database_path = dashboard_database_path,
-    talent_code = input$talent,
-    video_id = input$video
-  )
+  dashboard_stage("video.transcript", dashboard_load_individual_video_transcript(
+    dashboard_database_path, input$talent, input$video
+  ))
 })
 
 transcript_chart_ready <- reactiveVal(FALSE)
@@ -679,7 +675,10 @@ output$metric_trend <- plotly::renderPlotly({
 })
 
 output$metric_change_plot <- plotly::renderPlotly({
-  plot <- dashboard_individual_video_change_plot(video_history(), selected_metric())
+  history <- video_history()
+  metric <- selected_metric()
+  secondary_ready()
+  plot <- dashboard_individual_video_change_plot(history, metric)
   validate(need(inherits(plot, "plotly"), "At least two snapshots are required for interval change."))
   plot
 })

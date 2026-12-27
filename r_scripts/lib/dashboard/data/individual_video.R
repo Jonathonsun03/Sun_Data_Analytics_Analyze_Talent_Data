@@ -18,6 +18,10 @@ dashboard_individual_video_catalog <- function(database_path, talent_code) {
     dashboard_video_rows(con, talent_code, FALSE)
   }
 
+  dashboard_video_catalog_types(catalog)
+}
+
+dashboard_video_catalog_types <- function(catalog) {
   catalog %>%
     dplyr::mutate(
       published_at = as.POSIXct(.data$published_at, tz = "UTC"),
@@ -146,8 +150,7 @@ dashboard_load_individual_video_transcript <- function(
         " AND channel.channel_id = subtitle.channel_id",
         "WHERE subtitle.talent_code = ? AND subtitle.video_id = ?",
         "  AND subtitle.source_scope = 'full_track'",
-        "  AND TRIM(subtitle.sentence_text) <> ''",
-        "ORDER BY source_order"
+        "  AND TRIM(subtitle.sentence_text) <> ''"
       ),
       params = list(talent_code, video_id)
     )
@@ -207,8 +210,7 @@ dashboard_load_individual_video_transcript <- function(
       "  ON video.talent_code = chat.talent_code",
       " AND video.channel_id = chat.channel_id",
       " AND video.video_id = chat.video_id",
-      "WHERE chat.talent_code = ? AND chat.video_id = ?",
-      "ORDER BY source_order"
+      "WHERE chat.talent_code = ? AND chat.video_id = ?"
     ),
     params = list(talent_code, video_id)
   )
@@ -277,6 +279,10 @@ dashboard_load_individual_video_history <- function(
   con <- dashboard_connect_reader(database_path)
   on.exit(DBI::dbDisconnect(con), add = TRUE)
 
+  dashboard_video_history_rows(con, talent_code, video_id)
+}
+
+dashboard_video_history_rows <- function(con, talent_code, video_id) {
   history <- lakehouse_bound_query(
     con,
     paste(

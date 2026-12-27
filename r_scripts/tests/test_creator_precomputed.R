@@ -49,6 +49,57 @@ test_creator_precomputed <- function() {
   failed <- try(dashboard_creator_publish(altered, directory, function() stop("changed")), silent = TRUE)
   stopifnot(inherits(failed, "try-error"), identical(read(), bundle))
   stopifnot(length(list.files(directory, all.files = TRUE, no.. = TRUE)) == 1L)
+  overview <- list(
+    selection = plan, overview = data.frame(metric = "Talent"),
+    monthly_performance = NULL, content_summary = list(), top_videos = NULL,
+    source_data = list(analytics = data.frame(views = 10), monetary = NULL,
+                       title_classifications = NULL, latest_analytics = data.frame(views = 10))
+  )
+  overview_path <- file.path(directory, "TES1.overview.rds")
+  saved <- list(format = 1L, key = bundle$key, data = overview)
+  dashboard_creator_write(saved, overview_path, function() TRUE)
+  stopifnot(identical(dashboard_overview_read(plan, directory), overview))
+  for (change in list(
+    list(start_date = plan$start_date + 1), list(talent = "TES2"),
+    list(revision = transform(plan$revision, revision = "124")), list(backend = "duckdb")
+  )) {
+    stopifnot(is.null(dashboard_overview_read(modifyList(plan, change), directory)))
+  }
+  saved$data$selection$talent <- "TES2"
+  saveRDS(saved, overview_path)
+  stopifnot(is.null(dashboard_overview_read(plan, directory)))
+  writeLines("truncated", overview_path)
+  stopifnot(is.null(dashboard_overview_read(plan, directory)))
+
+  Sys.setenv(SDA_COMMUNITY_PRECOMPUTE = "1")
+  scope <- list(
+    talent_code = plan$talent, minimum_messages = 1L,
+    start_date = plan$start_date, end_date = plan$end_date
+  )
+  community <- list(
+    activity = data.frame(talent_code = "TES1"),
+    available_videos = data.frame(talent_code = "TES1"),
+    community_shape = list(profiles = data.frame(user_id = "one")),
+    summary = list(chatters = 1L)
+  )
+  community_dir <- file.path(directory, "community")
+  dir.create(community_dir, mode = "0700")
+  dashboard_creator_write(
+    list(format = 1L, key = bundle$key, data = community),
+    file.path(community_dir, "TES1.rds"), function() TRUE
+  )
+  read_community <- function(filters = scope, revision = plan$revision) {
+    dashboard_community_read(filters, revision, community_dir)
+  }
+  stopifnot(
+    identical(read_community(), community),
+    is.null(read_community(modifyList(scope, list(minimum_messages = 2L)))),
+    is.null(read_community(modifyList(scope, list(video = "one")))),
+    is.null(read_community(revision = transform(plan$revision, revision = "124")))
+  )
+  Sys.unsetenv("SDA_COMMUNITY_PRECOMPUTE")
+  stopifnot(is.null(read_community()))
+
   altered$plotly_version <- "old"
   dashboard_creator_publish(altered, directory, function() TRUE)
   stopifnot(!length(read()$charts), identical(read()$lifecycle, altered$lifecycle))

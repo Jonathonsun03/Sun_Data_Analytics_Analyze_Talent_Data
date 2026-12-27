@@ -5,7 +5,8 @@ load_viewer_video_activity <- function(
   talent_code = NULL,
   start_date = NULL,
   end_date = NULL,
-  minimum_messages = NULL
+  minimum_messages = NULL,
+  video_id = NULL
 ) {
   talent_code <- if (is.null(talent_code)) NULL else trimws(as.character(talent_code[[1]]))
   filters <- character()
@@ -13,6 +14,10 @@ load_viewer_video_activity <- function(
   if (!is.null(talent_code) && nzchar(talent_code)) {
     filters <- c(filters, "AND activity.talent_code = ?")
     params <- c(params, list(talent_code))
+  }
+  if (length(video_id) == 1L) {
+    filters <- c(filters, "AND activity.video_id = ?")
+    params <- c(params, list(video_id))
   }
   if (!is.null(start_date) && length(start_date) > 0L && !is.na(start_date[[1]])) {
     filters <- c(filters, "AND CAST(activity.stream_at AS DATE) >= ?")
@@ -56,7 +61,8 @@ load_available_live_videos <- function(
   con,
   talent_code = NULL,
   start_date = NULL,
-  end_date = NULL
+  end_date = NULL,
+  video_id = NULL
 ) {
   talent_code <- if (is.null(talent_code)) NULL else trimws(as.character(talent_code[[1]]))
   filters <- character()
@@ -64,6 +70,10 @@ load_available_live_videos <- function(
   if (!is.null(talent_code) && nzchar(talent_code)) {
     filters <- c(filters, "AND video.talent_code = ?")
     params <- c(params, list(talent_code))
+  }
+  if (length(video_id) == 1L) {
+    filters <- c(filters, "AND video.video_id = ?")
+    params <- c(params, list(video_id))
   }
   if (!is.null(start_date) && length(start_date) > 0L && !is.na(start_date[[1]])) {
     filters <- c(
