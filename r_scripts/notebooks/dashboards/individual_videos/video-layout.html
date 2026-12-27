@@ -1,0 +1,363 @@
+<style>
+@media (min-width: 769px) {
+  body.dashboard-sidebar .bslib-sidebar-layout {
+    --bslib-sidebar-width: 340px;
+  }
+}
+
+#snapshot_dates .input-daterange {
+  flex-wrap: nowrap;
+}
+
+#snapshot_dates .input-daterange .form-control {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.individual-video-context {
+  display: grid;
+  grid-template-columns: 2fr repeat(3, minmax(7rem, 1fr));
+  gap: 0.65rem 1rem;
+  padding: 0;
+}
+
+.individual-video-context-label {
+  color: var(--bs-secondary-color, #666);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.individual-video-context-value {
+  font-size: 0.92rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.performance-selection {
+  align-items: start;
+  display: grid;
+  grid-template-columns: minmax(14rem, 20%) minmax(0, 1fr);
+}
+
+.performance-metric-control {
+  padding-right: 1rem;
+}
+
+.performance-metric-control .shiny-input-container {
+  margin-bottom: 0;
+  width: 100% !important;
+}
+
+.transcript-panel {
+  display: block;
+  width: 100%;
+}
+
+.transcript-panel > .shiny-html-output {
+  flex: none;
+  height: auto;
+  min-height: 0;
+}
+
+#video_transcript table.dataTable td:nth-child(1),
+#video_transcript table.dataTable td:nth-child(2) {
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+#video_transcript table.dataTable td:nth-child(3) {
+  overflow-wrap: anywhere;
+  vertical-align: top;
+  white-space: normal;
+}
+
+#video_transcript tr.transcript-time-highlight td {
+  background-color: rgba(255, 193, 7, 0.3) !important;
+}
+
+.plot-builder-statistics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+  gap: 1rem;
+}
+
+.plot-builder-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.plot-builder-controls .shiny-input-container {
+  margin-bottom: 0;
+  width: 100% !important;
+}
+
+.plot-builder-definition {
+  background: rgba(69, 128, 230, 0.08);
+  border-left: 3px solid #4580E6;
+  border-radius: 0.25rem;
+  padding: 0.55rem 0.65rem;
+}
+
+.plot-builder-definition-label {
+  color: #2A5DAE;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  margin-bottom: 0.2rem;
+  text-transform: uppercase;
+}
+
+.plot-builder-definition p {
+  font-size: 0.76rem;
+  line-height: 1.35;
+  margin-bottom: 0.3rem;
+}
+
+.plot-builder-definition .plot-builder-definition-note {
+  color: var(--bs-secondary-color, #666);
+  font-size: 0.7rem;
+  margin-bottom: 0;
+}
+
+.plot-builder-statistics h5,
+.plot-builder-statistics h6 {
+  margin-bottom: 0.35rem;
+}
+
+.plot-builder-stat-note {
+  color: var(--bs-secondary-color, #666);
+  font-size: 0.76rem;
+  line-height: 1.3;
+  margin-bottom: 0.8rem;
+}
+
+.plot-builder-stat-section {
+  margin-bottom: 0.9rem;
+}
+
+.plot-builder-stat-grid {
+  display: grid;
+  gap: 0.45rem 0.65rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.plot-builder-stat-item {
+  min-width: 0;
+}
+
+.plot-builder-stat-label {
+  color: var(--bs-secondary-color, #666);
+  font-size: 0.68rem;
+  line-height: 1.2;
+}
+
+.plot-builder-stat-value {
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.plot-builder-relationship {
+  background: rgba(69, 128, 230, 0.08);
+  border-radius: 0.4rem;
+  padding: 0.65rem;
+}
+
+@media (max-width: 768px) {
+  .performance-selection {
+    grid-template-columns: 1fr;
+  }
+
+
+  .dataTables_wrapper {
+    font-size: 0.78rem;
+  }
+}
+/* Quarto generates inline grid tracks. Let content determine row height. */
+.dashboard-page .bslib-grid {
+  grid-template-rows: none !important;
+  grid-auto-rows: auto !important;
+  min-width: 0;
+}
+.dashboard-page .card.cell {
+  min-width: 0;
+  border-radius: .65rem;
+  border-color: var(--bs-border-color);
+}
+.dashboard-page .card-header {
+  font-size: .95rem;
+  font-weight: 600;
+  flex-wrap: nowrap;
+}
+.dashboard-page .card-header .dashboard-card-visibility-toggle {
+  flex: none;
+}
+.dashboard-page .card-body {
+  min-width: 0;
+}
+#related_analytics {
+  display: flex;
+  flex-flow: row wrap;
+  gap: .4rem 1.25rem;
+  margin-top: .65rem;
+  font-size: .88rem;
+}
+#related_analytics a {
+  text-underline-offset: .18em;
+}
+#performance .bslib-value-box {
+  margin: 0;
+  border: 0;
+  box-shadow: none;
+}
+#performance .value-box-area {
+  padding: 0;
+}
+#performance .value-box-value {
+  font-size: clamp(1.4rem, 2vw, 2rem);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+#performance .bslib-grid:has(> .card #metric_latest) {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+}
+#performance .bslib-grid:has(> .card #metric_trend) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)) !important;
+}
+#plot-builder .plot-builder-stat-note {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+#plot-builder .plot-builder-stat-section {
+  margin: 0;
+  padding: .65rem;
+}
+#performance {
+  container-type: inline-size;
+}
+@container (max-width: 54rem) {
+  #performance .bslib-grid:has(> .card #metric_latest) {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+@container (max-width: 29rem) {
+  #performance .bslib-grid:has(> .card #metric_latest) {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .performance-selection {
+    grid-template-columns: 1fr;
+  }
+}
+#video_transcript {
+  overflow-x: auto;
+}
+#video_transcript table.dataTable td:first-child {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1350px) {
+  .individual-video-context {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1100px) {
+  #plot-builder .bslib-grid:has(> .bslib-grid > .card #plot_x_metric) {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+@media (max-width: 768px) {
+  .performance-selection {
+    gap: .75rem;
+  }
+  .performance-metric-control {
+    padding: 0;
+  }
+  .dashboard-page .card-body {
+    padding: .75rem;
+  }
+  .dashboard-page .dataTables_filter input {
+    max-width: 10rem;
+  }
+}
+
+#snapshot-detail .cell-output-display:has(#snapshot_table),
+#snapshot_table, #video_transcript {
+  display: block;
+  flex: none;
+  height: auto !important;
+  width: 100%;
+}
+#video_transcript table.dataTable td {
+  line-height: 1.55;
+  padding: .55rem .45rem;
+}
+#video_transcript table.dataTable td:nth-child(2) {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 768px) {
+  .individual-video-context > :first-child {
+    grid-column: 1 / -1;
+  }
+  #video_transcript table.dataTable tbody tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    border-bottom: 1px solid var(--bs-border-color);
+  }
+  #video_transcript table.dataTable tbody td {
+    width: auto !important;
+    border: none;
+    padding: .3rem;
+  }
+  #video_transcript table.dataTable tbody td:first-child {
+    font-weight: 600;
+  }
+  #video_transcript table.dataTable tbody td:nth-child(3) {
+    grid-column: 1 / -1;
+    font-size: .9rem;
+  }
+  #video_transcript table.dataTable :is(thead, tbody, thead tr) {
+    display: block;
+    width: 100%;
+  }
+  #video_transcript table.dataTable thead th {
+    display: inline-block;
+    width: auto !important;
+  }
+}
+#snapshot_table td {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@media (max-width: 1050px) {
+  #snapshot_table table.dataTable,
+  #snapshot_table :is(thead, tbody, thead tr) {
+    display: block;
+    width: 100% !important;
+  }
+  #snapshot_table thead th {
+    display: inline-block;
+    width: auto !important;
+  }
+  #snapshot_table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-bottom: 1px solid var(--bs-border-color);
+  }
+  #snapshot_table tbody td {
+    text-align: left !important;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    border: none;
+    padding: .5rem;
+  }
+  #snapshot_table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--bs-secondary-color);
+    font-size: .75rem;
+  }
+}
+</style>

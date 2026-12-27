@@ -7,204 +7,15 @@ format:
       - ../talent_dashboard/presentation-controls.html
       - ../loading.html
       - ../navigation.html
+      - video-layout.html
     orientation: rows
+    scrolling: true
 server: shiny
 execute:
   echo: false
   warning: false
   message: false
 ---
-
-<style>
-@media (min-width: 769px) {
-  body.dashboard-sidebar .bslib-sidebar-layout {
-    --bslib-sidebar-width: 340px;
-  }
-}
-
-#snapshot_dates .input-daterange {
-  flex-wrap: nowrap;
-}
-
-#snapshot_dates .input-daterange .form-control {
-  min-width: 0;
-  font-variant-numeric: tabular-nums;
-}
-
-.individual-video-context {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-  gap: 0.65rem 1rem;
-  padding: 0.8rem 1rem;
-}
-
-.individual-video-context-label {
-  color: var(--bs-secondary-color, #666);
-  font-size: 0.72rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.individual-video-context-value {
-  font-size: 0.92rem;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.performance-selection {
-  align-items: start;
-  display: grid;
-  grid-template-columns: minmax(14rem, 20%) minmax(0, 1fr);
-}
-
-.performance-metric-control {
-  padding: 0.8rem 0 0.8rem 1rem;
-}
-
-.performance-metric-control .shiny-input-container {
-  margin-bottom: 0;
-  width: 100% !important;
-}
-
-.transcript-panel {
-  display: block;
-  width: 100%;
-}
-
-.transcript-panel > .shiny-html-output {
-  flex: none;
-  height: auto;
-  min-height: 0;
-}
-
-#video_transcript table.dataTable td:nth-child(1),
-#video_transcript table.dataTable td:nth-child(2) {
-  vertical-align: top;
-  white-space: nowrap;
-}
-
-#video_transcript table.dataTable td:nth-child(3) {
-  min-width: 30rem;
-  vertical-align: top;
-  white-space: normal;
-}
-
-#video_transcript tr.transcript-time-highlight td {
-  background-color: rgba(255, 193, 7, 0.3) !important;
-}
-
-.plot-builder-statistics {
-  border-top: 1px solid rgba(0, 0, 0, 0.14);
-  margin-top: 1rem;
-  padding-top: 0.9rem;
-}
-
-.plot-builder-controls {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.plot-builder-controls .shiny-input-container {
-  margin-bottom: 0;
-  width: 100% !important;
-}
-
-.plot-builder-definition {
-  background: rgba(69, 128, 230, 0.08);
-  border-left: 3px solid #4580E6;
-  border-radius: 0.25rem;
-  padding: 0.55rem 0.65rem;
-}
-
-.plot-builder-definition-label {
-  color: #2A5DAE;
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  margin-bottom: 0.2rem;
-  text-transform: uppercase;
-}
-
-.plot-builder-definition p {
-  font-size: 0.76rem;
-  line-height: 1.35;
-  margin-bottom: 0.3rem;
-}
-
-.plot-builder-definition .plot-builder-definition-note {
-  color: var(--bs-secondary-color, #666);
-  font-size: 0.7rem;
-  margin-bottom: 0;
-}
-
-.plot-builder-statistics h5,
-.plot-builder-statistics h6 {
-  margin-bottom: 0.35rem;
-}
-
-.plot-builder-stat-note {
-  color: var(--bs-secondary-color, #666);
-  font-size: 0.76rem;
-  line-height: 1.3;
-  margin-bottom: 0.8rem;
-}
-
-.plot-builder-stat-section {
-  margin-bottom: 0.9rem;
-}
-
-.plot-builder-stat-grid {
-  display: grid;
-  gap: 0.45rem 0.65rem;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.plot-builder-stat-item {
-  min-width: 0;
-}
-
-.plot-builder-stat-label {
-  color: var(--bs-secondary-color, #666);
-  font-size: 0.68rem;
-  line-height: 1.2;
-}
-
-.plot-builder-stat-value {
-  font-size: 0.88rem;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.plot-builder-relationship {
-  background: rgba(69, 128, 230, 0.08);
-  border-radius: 0.4rem;
-  padding: 0.65rem;
-}
-
-@media (max-width: 768px) {
-  .performance-selection {
-    grid-template-columns: 1fr;
-  }
-
-  .performance-metric-control {
-    padding-right: 1rem;
-  }
-
-  .card:not(.bslib-value-box) {
-    min-height: 23rem;
-  }
-
-  .js-plotly-plot {
-    min-height: 19rem;
-  }
-
-  .dataTables_wrapper {
-    font-size: 0.78rem;
-  }
-}
-</style>
 
 <script>
 Shiny.addCustomMessageHandler("scrollTranscriptToTime", function(message) {
@@ -332,9 +143,7 @@ helpText(
 
 # Performance
 
-`r uiOutput("related_analytics", inline = TRUE)`
-
-## Row {height=16%}
+## Row
 
 ```{r}
 #| title: "Performance Selection"
@@ -351,24 +160,24 @@ htmltools::div(
       selectize = FALSE
     )
   ),
-  uiOutput("video_context")
+  htmltools::div(uiOutput("video_context"), uiOutput("related_analytics"))
 )
 ```
 
-## Row {height=20%}
+## Row
 
 ```{r}
-#| title: "Latest Observed Value"
+#| title: "Latest Value"
 uiOutput("metric_latest")
 ```
 
 ```{r}
-#| title: "Change in Selected Window"
+#| title: "Window Change"
 uiOutput("metric_change")
 ```
 
 ```{r}
-#| title: "Average Change per Day"
+#| title: "Daily Change"
 uiOutput("metric_daily_change")
 ```
 
@@ -377,27 +186,25 @@ uiOutput("metric_daily_change")
 uiOutput("metric_coverage")
 ```
 
-## Row {height=48%}
+## Row
 
 ```{r}
 #| title: "Metric by Analytics Snapshot"
-plotlyOutput("metric_trend", height = "100%")
+plotlyOutput("metric_trend", height = "350px")
 ```
 
 ```{r}
 #| title: "Average Daily Change Between Snapshots"
-plotlyOutput("metric_change_plot", height = "100%")
+plotlyOutput("metric_change_plot", height = "350px")
 ```
 
 # Plot Builder
 
-Choose two available metrics for the selected video. The muted path shows the
-full relationship across the active date window; use the snapshot slider below
-the chart to move the highlighted point through time.
+Compare two metrics. Move the slider to follow the highlighted snapshot along the path.
 
 ## Row
 
-### Column {width=25%}
+### Column {width=35%}
 
 ```{r}
 #| title: "Variables"
@@ -418,34 +225,36 @@ htmltools::div(
     selected = "average_view_percentage",
     width = "100%"
   ),
-  uiOutput("plot_y_definition"),
-  helpText(
-    "Choose two different variables. Use the slider below the plot to move through snapshots."
-  ),
-  uiOutput("plot_builder_statistics")
+  uiOutput("plot_y_definition")
 )
 ```
 
-### Column {width=75%}
+### Column {width=65%}
 
 ```{r}
 #| title: "Animated Snapshot Scatter Plot"
-plotlyOutput("plot_builder_scatter", height = "100%")
+plotlyOutput("plot_builder_scatter", height = "510px")
+```
+
+## Row
+
+```{r}
+#| title: "Descriptive Statistics"
+uiOutput("plot_builder_statistics")
 ```
 
 # Snapshot Detail
 
-The interval fields compare each row with the prior visible snapshot. A gap of
-several days is normalized by the actual elapsed days.
+Daily change uses the actual days between consecutive snapshots.
 
-## Row {height=72%}
+## Row
 
 ```{r}
 #| title: "Selected Metric History"
-DT::dataTableOutput("snapshot_table")
+DT::dataTableOutput("snapshot_table", height = "auto", fill = FALSE)
 ```
 
-## Row {height=28%}
+## Row
 
 ```{r}
 #| title: "How to Read This Metric"
@@ -454,25 +263,23 @@ uiOutput("metric_method")
 
 # Transcript
 
-This is the full available transcript for the selected video. For live videos,
-streamer subtitles and chat messages are merged by their video timestamp. The
-analytics snapshot date range does not filter this page.
+Subtitles and chat follow video time. Snapshot dates do not limit the transcript.
 
-## Row {height=28%}
+## Row
 
 ```{r}
 #| title: "Chat Activity and Streamer Dialogue"
-plotlyOutput("transcript_activity_plot", height = "100%")
+plotlyOutput("transcript_activity_plot", height = "370px")
 ```
 
-## Row {height=72%}
+## Row
 
 ```{r}
 #| title: "Full Video Transcript"
 htmltools::div(
   class = "transcript-panel",
   uiOutput("transcript_notice"),
-  uiOutput("transcript_table_container")
+  uiOutput("transcript_table_container", fill = FALSE)
 )
 ```
 
@@ -595,6 +402,7 @@ video_transcript <- reactive({
   )
 })
 
+transcript_chart_ready <- reactiveVal(FALSE)
 output$transcript_activity_plot <- plotly::renderPlotly({
   selected <- selected_video_row()
   plot <- dashboard_individual_video_transcript_activity_plot(
@@ -607,13 +415,19 @@ output$transcript_activity_plot <- plotly::renderPlotly({
       "No timestamped chat or streamer dialogue is available for this video."
     )
   )
-  plot
+  transcript_chart_ready(TRUE)
+  plotly::event_register(plot, "plotly_click")
+})
+
+transcript_click <- reactive({
+  req(transcript_chart_ready())
+  plotly::event_data("plotly_click", source = "transcript_activity")
 })
 
 observeEvent(
-  plotly::event_data("plotly_click", source = "transcript_activity"),
+  transcript_click(),
   {
-    click <- plotly::event_data("plotly_click", source = "transcript_activity")
+    click <- transcript_click()
     target_row <- dashboard_individual_video_transcript_target_row(
       video_transcript(),
       click$x[[1]]
@@ -777,9 +591,9 @@ output$related_analytics <- renderUI({
   htmltools::tagList(
     dashboard_link("creator", input$talent, "Creator overview", dates = input$snapshot_dates),
     if (isTRUE(selected$content_type[[1]] == "live")) {
-      htmltools::tagList(" · ", dashboard_link(
-        "community", input$talent, "Explore this stream’s chat", input$video
-      ))
+      dashboard_link(
+        "community", input$talent, "Explore stream chat", input$video
+      )
     }
   )
 })
@@ -903,7 +717,23 @@ output$plot_builder_statistics <- renderUI({
 
 output$snapshot_table <- DT::renderDataTable({
   table <- dashboard_individual_video_snapshot_table(video_history(), selected_metric())
-  dashboard_datatable(table, page_length = 20, scroll_x = TRUE)
+  if (!nrow(table)) return(NULL)
+  DTSettings(
+    table,
+    rownames = FALSE,
+    colnames = c("Snapshot", "Age (days)", "Value", "Change", "Days elapsed", "Change/day"),
+    filter = "none",
+    options = list(
+      pageLength = 20,
+      autoWidth = FALSE,
+      createdRow = DT::JS("function(row) {
+        const headers = this.api().columns().header().toArray();
+        Array.from(row.cells).forEach((cell, i) => {
+          cell.dataset.label = headers[i].textContent;
+        });
+      }")
+    )
+  )
 })
 
 output$transcript_notice <- renderUI({
@@ -932,7 +762,7 @@ output$transcript_notice <- renderUI({
 
 output$transcript_table_container <- renderUI({
   if (nrow(video_transcript()) == 0) return(NULL)
-  DT::dataTableOutput("video_transcript")
+  DT::dataTableOutput("video_transcript", height = "auto", fill = FALSE)
 })
 
 output$video_transcript <- DT::renderDataTable({
@@ -946,7 +776,7 @@ output$video_transcript <- DT::renderDataTable({
     scroll_x = FALSE,
     filter = "none",
     options = list(
-      pageLength = 50,
+      pageLength = 25,
       order = list(),
       autoWidth = FALSE,
       columnDefs = list(

@@ -15,18 +15,12 @@ dashboard_individual_video_format_value <- function(value, format) {
 }
 
 dashboard_individual_video_format_timecode <- function(seconds) {
-  vapply(as.numeric(seconds), function(value) {
-    if (is.na(value) || !is.finite(value) || value < 0) {
-      return("Unavailable")
-    }
-    whole_seconds <- as.integer(floor(value))
-    sprintf(
-      "%02d:%02d:%02d",
-      whole_seconds %/% 3600L,
-      (whole_seconds %% 3600L) %/% 60L,
-      whole_seconds %% 60L
-    )
-  }, character(1))
+  seconds <- as.numeric(seconds)
+  valid <- is.finite(seconds) & seconds >= 0
+  whole <- floor(seconds[valid])
+  labels <- rep("Unavailable", length(seconds))
+  labels[valid] <- sprintf("%02d:%02d:%02d", whole %/% 3600, whole %% 3600 %/% 60, whole %% 60)
+  labels
 }
 
 dashboard_individual_video_transcript_table <- function(transcript) {
@@ -99,34 +93,19 @@ dashboard_individual_video_transcript_activity <- function(
   }
 
   intervals <- intervals[order(intervals$start, intervals$end), , drop = FALSE]
-  merged_intervals <- list()
-  current_start <- intervals$start[[1]]
-  current_end <- intervals$end[[1]]
-  if (nrow(intervals) > 1L) {
-    for (index in seq.int(2L, nrow(intervals))) {
-      if (intervals$start[[index]] <= current_end) {
-        current_end <- max(current_end, intervals$end[[index]])
-      } else {
-        merged_intervals[[length(merged_intervals) + 1L]] <- c(current_start, current_end)
-        current_start <- intervals$start[[index]]
-        current_end <- intervals$end[[index]]
-      }
-    }
-  }
-  merged_intervals[[length(merged_intervals) + 1L]] <- c(current_start, current_end)
-  merged_intervals <- do.call(rbind, merged_intervals)
-
-  activity$streamer_dialogue_seconds_per_minute <- vapply(
-    seq_len(nrow(activity)),
-    function(index) {
-      sum(pmax(
-        0,
-        pmin(merged_intervals[, 2], activity$minute_end[[index]]) -
-          pmax(merged_intervals[, 1], activity$minute_start[[index]])
-      ))
-    },
-    numeric(1)
-  )
+  # Merge overlapping speech once. Differences of cumulative covered time
+  # at bin edges avoid scanning every subtitle again for every minute.
+  furthest <- cummax(intervals$end)
+  first <- c(TRUE, intervals$start[-1L] > head(furthest, -1L))
+  starts <- intervals$start[first]
+  ends <- furthest[c(first[-1L], TRUE)]
+  edges <- c(bin_start, tail(activity$minute_end, 1L))
+  index <- findInterval(edges, starts)
+  covered <- c(0, cumsum(ends - starts))[index + 1L]
+  active <- index > 0L
+  remaining <- pmax(0, ends[index[active]] - edges[active])
+  covered[active] <- covered[active] - remaining
+  activity$streamer_dialogue_seconds_per_minute <- diff(covered)
   activity
 }
 
@@ -160,7 +139,7 @@ dashboard_individual_video_transcript_activity_plot <- function(
       )
     )
 
-  tick_values <- unique(c(0, pretty(range(activity$minute_start), n = 8)))
+  tick_values <- unique(c(0, pretty(range(activity$minute_start), n = 4)))
   tick_values <- tick_values[
     is.finite(tick_values) &
       tick_values >= min(activity$minute_start) &
@@ -213,19 +192,19 @@ dashboard_individual_video_transcript_activity_plot <- function(
       automargin = TRUE
     ),
     yaxis = list(
-      title = "Chat messages per minute",
+      title = "Chat / min",
       range = c(0, chat_axis_max),
       automargin = TRUE
     ),
     yaxis2 = list(
-      title = "Streamer dialogue (seconds per minute)",
+      title = "Dialogue (sec/min)",
       overlaying = "y",
       side = "right",
       range = c(0, dialogue_axis_max),
       automargin = TRUE
     ),
     legend = list(orientation = "h", x = 0, y = 1.12),
-    margin = list(l = 70, r = 75, b = 55, t = 45),
+    margin = list(l = 44, r = 44, b = 48, t = 55),
     hovermode = "x unified"
   )
   plotly::config(plot, responsive = TRUE, displaylogo = FALSE)
@@ -350,7 +329,6 @@ dashboard_individual_video_statistics_panel <- function(history, metrics) {
   }
   htmltools::div(
     class = "plot-builder-statistics",
-    htmltools::tags$h5("Descriptive statistics"),
     htmltools::tags$p(
       class = "plot-builder-stat-note",
       "Across snapshots in the selected date window"
@@ -372,81 +350,59 @@ dashboard_individual_video_statistics_panel <- function(history, metrics) {
 }
 
 dashboard_individual_video_trend_plot <- function(history, metric) {
-  series <- dashboard_individual_video_metric_series(history, metric)
-  if (nrow(series) == 0) {
-    return(NULL)
-  }
-  info <- dashboard_individual_video_metric_info(metric)
-  label_value <- function(x) {
-    vapply(x, dashboard_individual_video_format_value, character(1), format = info$format[[1]])
-  }
-  plot_df <- series %>%
-    dplyr::mutate(
-      tooltip_text = paste0(
-        "Snapshot: ", format(.data$snapshot_date, "%Y-%m-%d"),
-        "<br>Video age: ", scales::comma(.data$video_age_days), " days",
-        "<br>", info$label[[1]], ": ", label_value(.data$value)
-      )
-    )
-
-  plot <- ggplot2::ggplot(
-    plot_df,
-    ggplot2::aes(
-      x = .data$snapshot_date,
-      y = .data$value,
-      text = .data$tooltip_text
-    )
-  ) +
-    ggplot2::geom_line(color = sun_data_brand_colors()[["blue"]], linewidth = 0.9) +
-    ggplot2::geom_point(color = sun_data_brand_colors()[["blue"]], size = 1.8) +
-    theme_nyt() +
-    ggplot2::labs(x = "Analytics snapshot date", y = info$axis_label[[1]]) +
-    ggplot2::scale_x_date(date_labels = "%Y-%m-%d")
-
-  dashboard_ggplotly(plot, tooltip = "text")
+  dashboard_snapshot_chart(history, metric, change = FALSE)
 }
 
 dashboard_individual_video_change_plot <- function(history, metric) {
-  series <- dashboard_individual_video_metric_series(history, metric) %>%
-    dplyr::filter(
-      !is.na(.data$change_per_day),
-      is.finite(.data$change_per_day)
-    )
-  if (nrow(series) == 0) {
-    return(NULL)
-  }
+  dashboard_snapshot_chart(history, metric, change = TRUE)
+}
+
+dashboard_snapshot_chart <- function(history, metric, change) {
+  series <- dashboard_individual_video_metric_series(history, metric)
+  if (change && nrow(series)) series <- series[is.finite(series$change_per_day), ]
+  if (!nrow(series)) return(NULL)
   info <- dashboard_individual_video_metric_info(metric)
-  label_value <- function(x) {
+  values <- if (change) series$change_per_day else series$value
+  format_value <- function(x) {
     vapply(x, dashboard_individual_video_format_value, character(1), format = info$format[[1]])
   }
-  plot_df <- series %>%
-    dplyr::mutate(
-      tooltip_text = paste0(
-        "Snapshot: ", format(.data$snapshot_date, "%Y-%m-%d"),
-        "<br>Days since prior snapshot: ", scales::comma(.data$days_since_prior_snapshot),
-        "<br>Total change: ", label_value(.data$change),
-        "<br>Average change/day: ", label_value(.data$change_per_day)
-      )
-    )
-
-  plot <- ggplot2::ggplot(
-    plot_df,
-    ggplot2::aes(
-      x = .data$snapshot_date,
-      y = .data$change_per_day,
-      text = .data$tooltip_text
-    )
-  ) +
-    ggplot2::geom_hline(yintercept = 0, color = "grey70", linewidth = 0.4) +
-    ggplot2::geom_col(fill = sun_data_brand_colors()[["orange"]], alpha = 0.88) +
-    theme_nyt() +
-    ggplot2::labs(
-      x = "Analytics snapshot date",
-      y = paste("Average daily change in", tolower(info$label[[1]]))
-    ) +
-    ggplot2::scale_x_date(date_labels = "%Y-%m-%d")
-
-  dashboard_ggplotly(plot, tooltip = "text")
+  detail <- if (change) {
+    paste0("Days since prior snapshot: ", series$days_since_prior_snapshot,
+           "<br>Total change: ", format_value(series$change),
+           "<br>Average change/day: ", format_value(values))
+  } else {
+    paste0("Video age: ", series$video_age_days, " days<br>", info$label[[1]], ": ", format_value(values))
+  }
+  chart <- plotly::plot_ly(
+    x = series$snapshot_date, y = values,
+    text = paste0("Snapshot: ", series$snapshot_date, "<br>", detail),
+    hoverinfo = "text"
+  )
+  colors <- sun_data_brand_colors()
+  if (change) {
+    chart <- plotly::add_bars(chart, marker = list(color = colors[["orange"]]))
+  } else {
+    chart <- plotly::add_trace(chart, type = "scatter", mode = "lines+markers",
+                               line = list(color = colors[["blue"]]))
+  }
+  axis <- dashboard_individual_video_axis_config(info, if (change) c(0, values) else values)
+  axis$nticks <- 5
+  if (change) {
+    axis$title <- paste(info$label[[1]], "per day (change)")
+    axis$zeroline <- TRUE
+  } else if (info$format[[1]] == "number" && all(values == round(values))) {
+    axis$tickformat <- ",d"
+    if (diff(axis$range) <= 6) axis$dtick <- 1
+  }
+  dates <- list(title = "Snapshot date", type = "date", automargin = TRUE, nticks = 4)
+  if (nrow(series) <= 4) {
+    dates$tickmode <- "array"
+    dates$tickvals <- series$snapshot_date
+    dates$ticktext <- format(series$snapshot_date, "%b %d")
+  }
+  chart <- plotly::layout(chart, xaxis = dates, yaxis = axis, showlegend = FALSE,
+                          margin = list(l = 50, r = 18, b = 46, t = 28))
+  plotly::config(chart, responsive = TRUE, displaylogo = FALSE)
 }
 
 dashboard_individual_video_axis_range <- function(x) {
@@ -480,6 +436,10 @@ dashboard_individual_video_axis_config <- function(metric_info, values) {
     config$tickformat <- ",.1f"
   } else {
     config$tickformat <- ",.1f"
+    if (all(is.finite(values)) && all(values == round(values)) && diff(config$range) <= 6) {
+      config$dtick <- 1
+      config$tickformat <- ",d"
+    }
   }
   config
 }
@@ -577,14 +537,8 @@ dashboard_individual_video_scatter_plot <- function(
     plot,
     xaxis = dashboard_individual_video_axis_config(x_info, plot_df$x_value),
     yaxis = dashboard_individual_video_axis_config(y_info, plot_df$y_value),
-    margin = list(l = 80, r = 30, b = 105, t = 25),
-    legend = list(
-      orientation = "h",
-      x = 0.5,
-      xanchor = "center",
-      y = 1.06,
-      yanchor = "bottom"
-    ),
+    margin = list(l = 48, r = 18, b = 95, t = 45),
+    showlegend = FALSE,
     hovermode = "closest"
   )
   plot <- plotly::animation_opts(
@@ -595,14 +549,16 @@ dashboard_individual_video_scatter_plot <- function(
   )
   plot <- plotly::animation_slider(
     plot,
-    currentvalue = list(prefix = "Snapshot: ")
+    pad = list(t = 55, l = 4, r = 4),
+    currentvalue = list(prefix = "Snapshot: ", xanchor = "left", font = list(size = 12, color = "#34495e"))
   )
   plot <- plotly::animation_button(
     plot,
     x = 1,
     xanchor = "right",
-    y = 0,
-    yanchor = "top"
+    y = 1,
+    yanchor = "bottom",
+    pad = list(t = 0, r = 0)
   )
   plotly::config(plot, responsive = TRUE, displaylogo = FALSE)
 }

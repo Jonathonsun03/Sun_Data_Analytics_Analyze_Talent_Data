@@ -15,10 +15,10 @@ All catalog videos for an authorized talent remain selectable by title. A video
 that has not received an analytics snapshot yet returns a clear empty state
 rather than being silently omitted.
 
-The Plot Builder page places the X and Y selectors in a full-height control
-column on the left and the visualization on the right. It retains a muted
+The Plot Builder places the X and Y selectors beside the chart when space
+allows and stacks them on narrow displays. It retains a muted
 full-history path and provides a Plotly snapshot slider that animates the
-highlighted observation through the selected date window. The control column
+highlighted observation through the selected date window. The panel below the chart
 also reports descriptive statistics for both variables and their paired
 snapshot correlation.
 
@@ -92,3 +92,24 @@ The selector searches authorized titles on the server. Verify selection of
 the first video, a title outside the initial suggestions and a video without
 snapshots. Switch creator and check that old suggestions disappear. See the
 [video coverage rollout](../../../lib/dashboard/README.md#session-caching-and-nightly-video-coverage).
+
+## Layout and transcript validation
+
+Deploy `video-layout.html` beside `dashboard.qmd` together with the matching
+`r_scripts/lib/dashboard/adapters/individual_video.R`. Re-render through the
+existing Video service. The include overrides Quarto's equal-height grid
+tracks so each tab scrolls with its content. Keep chart heights independent
+of table row counts.
+
+Check the four tabs at laptop and phone widths. Use a long video title,
+a flat three-day series and a video with at least two pages of messages.
+Check the snapshot column labels, Plot Builder slider, transcript search
+and export, and a chart click that jumps to a later page and highlights the
+corresponding row. On phones, the speaker and timestamp sit above the text.
+Validate that changing to a video without text removes prior results.
+
+The PostgreSQL indexes for per-video raw subtitle and chat reads are
+installed separately with Talent repository migration 012. Consult
+`sql_scripts/lakehouse/README.md` there for installation and verification.
+Time a first visit on a video that lacks cleaned sentences to exercise both
+lookups. Keep access limited to the authorized creator and selected video.

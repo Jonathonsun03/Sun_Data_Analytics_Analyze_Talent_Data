@@ -260,6 +260,21 @@ assert_equal(
   c(35, 0, 0),
   "Overlapping subtitle intervals should not be counted twice."
 )
+spanning <- tibble::tibble(
+  source = "subtitle",
+  seconds = c(100, 55, 58, 150, 70),
+  end_seconds = c(125, 70, 61, 180, 77)
+)
+assert_equal(
+  dashboard_individual_video_transcript_activity(spanning)$streamer_dialogue_seconds_per_minute,
+  c(5, 37, 35, 0),
+  "Unsorted, nested and touching speech must be counted once across minute boundaries."
+)
+assert_equal(
+  dashboard_individual_video_format_timecode(c(NA, -1, 3661.9, 360000)),
+  c("Unavailable", "Unavailable", "01:01:01", "100:00:00"),
+  "Invalid, fractional and long timestamps must retain their display semantics."
+)
 assert_equal(
   dashboard_individual_video_transcript_target_row(activity_input, 21),
   5L,
@@ -354,6 +369,17 @@ assert_equal(
   view_series$change_per_day,
   c(NA_real_, 3, 12),
   "Elapsed-day-normalized view changes are incorrect."
+)
+flat <- prepared
+flat$views <- rep(1, nrow(flat))
+flat$views_change <- c(NA_real_, 0, 0)
+trend <- plotly::plotly_build(dashboard_individual_video_trend_plot(flat, "views"))
+change <- plotly::plotly_build(dashboard_individual_video_change_plot(flat, "views"))
+stopifnot(
+  trend$x$layout$yaxis$dtick == 1,
+  length(trend$x$layout$xaxis$tickvals) == 3,
+  all(change$x$data[[1]]$y == 0),
+  diff(change$x$layout$yaxis$range) > 0
 )
 summary <- dashboard_individual_video_summary(prepared, "views")
 assert_equal(summary$latest_value, 100, "Latest value is incorrect.")
