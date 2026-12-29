@@ -147,6 +147,9 @@ def study_report(directory, state, manifest, data):
 def process(data):
     root = processed_root() / "model_training" / "human_reviews" / "studio-v1"
     action = data["action"]
+    if action == "jobs":
+        from py_scripts.lib.model_training.studio_jobs import recent_jobs
+        return recent_jobs(write)
     if action == "library":
         return library(root.parent / "studio-library-v1", data, write)
     if action == "count":
@@ -157,7 +160,7 @@ def process(data):
         return {"published": frozen_rubric(), "studies": studies}
     if action == "create":
         directory = create(root, data["config"])
-    elif action in ("note", "baseline", "open", "save", "lock", "checkpoint", "target", "report", "recheck", "archive", "criteria") and re.fullmatch("[a-f0-9]{32}", data["id"]):
+    elif action in ("enqueue", "note", "baseline", "open", "save", "lock", "checkpoint", "target", "report", "recheck", "archive", "criteria") and re.fullmatch("[a-f0-9]{32}", data["id"]):
         directory = root / data["id"]
     else:
         raise ValueError("Unknown study request.")
@@ -167,6 +170,14 @@ def process(data):
         state = json.loads(path.read_text())
         for code, channel in state["channels"]:
             require_allowed(code, channel)
+        if action == "enqueue":
+            from py_scripts.lib.model_training.studio_jobs import submit
+            if data.get("confirm") != "cp13-studio-tfidf-001":
+                manifest = json.loads((directory / "sample.json").read_text())
+                manifest.setdefault("edges", batch_edges(manifest["order"], state["config"]["size"]))
+                if not report(directory, state, manifest, {}, write)["eligible"]:
+                    raise ValueError("Lock validation decisions before starting ModernBERT.")
+            return submit(state, data, write)
         if action == "note":
             return append_note(directory, state, data, write)
         if action == "baseline":

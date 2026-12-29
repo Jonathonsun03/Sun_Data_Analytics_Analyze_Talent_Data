@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 import subprocess
 from datetime import datetime, timezone
 
@@ -98,7 +99,7 @@ def comparison(directory, config, labels, run, evaluate, write, groups=None):
     from py_scripts.lib.model_training.review_compare import compare_locked
 
     try:
-        result = compare_locked(config["dataset"]["checksum"], labels, run.split("@")[0], RUNS[run], groups)
+        result = compare_locked(config["dataset"]["checksum"], labels, run.split("@")[0], RUNS.get(run), groups)
     except (RuntimeError, OSError, subprocess.SubprocessError, ValueError) as exc:
         raise ValueError("CT 106 comparison unavailable. Check the worker, study and saved run. Decisions are safe.") from exc
     if result["run"] != run.split("@")[0] or result["machine"]["n"] != len(labels):
@@ -130,7 +131,13 @@ def report(directory, state, sample, data, write):
         while sample["edges"][batch] <= index:
             batch += 1
         groups.append(batch + 1)
-    for run in RUNS:
+    result["iterations"] = {}
+    for path in directory.glob("cp13-studio-bert-*.verified.json"):
+        iteration = json.loads(path.read_text())
+        run = iteration["run"]
+        if re.fullmatch(r"cp13-studio-bert-[0-9]{20}", run) and path.name == run + ".verified.json":
+            result["iterations"][run] = iteration["settings"]
+    for run in [*RUNS, *result["iterations"]]:
         saved = comparison(directory, config, labels, run, data.get("run") == run, write, groups)
         if saved:
             result["models"].append(dict(saved, variant=run, training=training_info(saved)))

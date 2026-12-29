@@ -348,6 +348,58 @@ Re-running the command for the same source identity leaves Studio progress
 untouched. The desks save independently after import. Verify the saved count,
 read-only batches, and resume position before continuing in Studio.
 
+### Background training monitor
+
+The local review CLI accepts `enqueue` with the same confirmation, study ID
+and revision as the CPU baseline below. `studio_jobs.py` starts a separate
+CLI process with an inherited exclusive file lock. One job can run at a
+time across studies. Launch from the analytics repository root. The default job runs the fixed CP13 CPU worker. The ModernBERT job below
+uses a separate explicit confirmation. The worker calls the existing baseline, then
+requests its comparison at the submitted revision. A changed study blocks
+the comparison. New jobs never retry automatically.
+
+The `jobs` action returns the ten latest job records. Each record lives
+in the configured processed root under
+`model_training/human_reviews/studio-jobs-v1/<UTC timestamp>.json`.
+Events report local dispatch, CT verification or training, comparison and
+outcome. Model artifacts and comparisons retain their existing locations.
+The monitor survives a browser close. Stopping the local service can stop
+the worker. If the lock is free and the last job is unfinished, the next
+status check marks it interrupted. Verify CT 106 and its artifacts before
+retrying. Test locally with
+`.venv/bin/python -m unittest py_scripts.tests.test_studio_jobs`.
+
+### Studio ModernBERT-base on CT 106
+
+For the full CP13 mixed or validation study, `enqueue` accepts confirmation
+`cp13-studio-modernbert-base` plus form settings. Require a locked validation
+sample. `studio_encoder.py` verifies the rubric and frozen dataset, reads the
+same training inventory as the UI and freezes the settings and human label
+map in `<run>.inputs.json` inside the study. Automated runs use the checksum
+of the original frozen study. The selected training source needs both
+classes. Protected streams, conflicting labels and repeats cannot supply
+human training examples. Keep inputs private.
+
+`studio_jobs.py` dispatches `studio_encoder_worker.py` and the maintained
+weighted epoch loop from `modernbert.py` over authenticated SSH. CT 106
+checks the pinned base snapshot, storage and CUDA, and requires 5 GiB free
+on the selected GPU before fitting. No automatic retry. The worker uses
+four preceding rows, optional speaker prefixes and batch size one. The
+automatic cutoff maximizes archived validation κ. With early stopping,
+retain the best archived validation κ and stop after two unimproved epochs.
+Otherwise keep the last epoch. The subsequent human comparison overlaps
+these validation messages and is exploratory. The test split is excluded.
+
+A new experiment ID identifies each submission. After verifying reloaded
+validation predictions the worker publishes the standard CT artifacts and
+Studio writes a `<run>.verified.json` receipt. The report lists the verified
+iterations for that study and requests only saved validation predictions
+for comparisons. If the study changed, reopen Model evaluation and compare
+the saved run. Check epoch events, reload, manifest settings, locked count
+and a second opening of the comparison before relying on a live run.
+Run `.venv/bin/python -m unittest py_scripts.tests.test_studio_encoder`
+for isolated tests without GPU use.
+
 ### Studio CPU baseline on CT 106
 
 The local Model Training tab supports one real fixed run for the original

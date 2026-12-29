@@ -105,13 +105,18 @@ def worker():
     print(json.dumps(dict(run=run, metrics=metrics), allow_nan=False))
 
 
-def run_baseline(state, request):
+def validate_baseline(state, request):
     config = state["config"]
     dataset = config.get("dataset", {})
     if (state.get("parent") or config["split"] != "validation" or dataset.get("source") != "cp13"
             or dataset.get("ids") or config["rubric"] != frozen_rubric()
             or request.get("confirm") != RUN_ID or request.get("revision") != state["revision"]):
         raise ValueError("Open the original frozen CP13 validation study and confirm the fixed CPU run.")
+    return dataset
+
+
+def run_baseline(state, request):
+    dataset = validate_baseline(state, request)
     require_study_allowed()
     digest = study_fingerprint(frozen_path())
     if digest != dataset.get("checksum"):
