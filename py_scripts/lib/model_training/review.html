@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Review desk · CP13</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f2;color:#193c37;font:16px/1.55 system-ui,sans-serif}
+header{background:#143e38;color:white;padding:18px 5%;display:flex;justify-content:space-between;align-items:center}
+header b{font: bold 23px Georgia}header span{font-size:14px;color:#bfe4ce}
+main{max-width:1090px;margin:auto;padding:30px 22px}
+nav,.flex{display:flex;align-items:center;gap:10px;flex-wrap:wrap}nav{justify-content:space-between;margin-bottom:22px}
+.layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(260px,1fr);gap:22px;align-items:start}
+article,aside{background:white;padding:26px;border:1px solid #dce3db;border-radius:17px;box-shadow:0 4px 12px #193c3705}
+aside{padding:21px}h2{font:25px/1.2 Georgia;margin:12px 0}p{margin:10px 0 18px}
+small,label,.tag{font-weight:700;color:#526c65;font-size:12px;letter-spacing:.09em;text-transform:uppercase}
+button,select,textarea{border:1px solid #cbd7d1;border-radius:9px;color:inherit;background:white;font:inherit;padding:9px 13px}
+button,select{cursor:pointer;font-weight:600}button:hover:not(:disabled){border-color:#287c67;background:#e9f5ee;color:#194d40}
+button:disabled{opacity:.45;cursor:default}.primary{background:#166651;color:white;border-color:#166651}
+textarea{width:100%;resize:vertical;margin:7px 0;min-height:65px}
+#context{max-height:36vh;overflow:auto;margin-top:10px}
+#context time,#speaker time{font:12px monospace;color:#57706b;margin-right:10px}
+#context div.same{background:#e9f4ed}
+#context div.stream{background:#f7f3ea}
+#context div{padding:7px 0;border-bottom:1px solid #edf0ea;white-space:pre-wrap;overflow-wrap:anywhere}
+#context b{font-size:13px;margin-right:12px}
+.target{background:#e9f4ed;border-left:4px solid #268464;padding:17px 20px;margin:20px 0;border-radius:6px 12px 12px 6px}
+#text{font-size:22px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
+#buttons button{flex:1;white-space:nowrap}#buttons .chosen{outline:3px solid #dc9f38}
+#grid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:15px 0}
+#grid button{font-size:13px;padding:7px 0}.done{background:#d5eee2}.unsure{background:#fee7b6}
+.current{outline:2px solid #153e38;outline-offset:1px}progress{width:100%;accent-color:#237a60}
+#status,#hint{font-size:14px;color:#59716c}#status{min-height:24px;margin:10px 0}
+#results{background:#fff4db;border-radius:10px;padding:16px;margin:16px 0;white-space:pre-line}
+hr{border:0;border-bottom:1px solid #dee5df;margin:20px 0}
+@media(max-width:760px){.layout{grid-template-columns:1fr}article,aside{padding:16px}main{padding:16px}button{padding:9px}}
+</style>
+<header><b>Review desk</b><span id="mode">CP13 · Blind coding</span></header>
+<main>
+<nav><div class="flex"><label for="batch">Sample</label><select id="batch"></select><button id="nextBatch">Next sample →</button></div>
+<div class="flex"><button id="prev">←</button><strong id="position"></strong><button id="next">→</button></div></nav>
+<div class="layout">
+<article>
+<div class="flex"><label for="window">Prior rows</label>
+<select id="window"><option value="4">4 · Original</option><option value="8" selected>8</option><option value="12">12</option><option value="20">20</option></select>
+<small id="shown"></small></div><div id="context"></div>
+<div class="target"><small>Code this message only</small><div id="speaker"></div><p id="text"></p></div>
+<div id="results" hidden></div>
+<label for="note">Review note · optional</label><textarea id="note" maxlength="2000" placeholder="What influenced your decision?"></textarea>
+<div id="buttons" class="flex"><button data-v="0">0 · No</button><button class="primary" data-v="1">1 · Yes</button><button data-v="?">? · Unsure</button></div>
+<div id="status" role="status">Loading sample…</div>
+<div id="hint">Use 0, 1 or ? to save and advance. Notes save with your decision.</div>
+</article>
+<aside><small>CP13 · Chat</small><h2 id="name"></h2><p id="definition"></p><hr>
+<strong id="count"></strong><progress id="progress"></progress>
+<div id="grid"></div>
+<button id="resolve">Revisit unsure</button>
+<button id="lock" class="primary" hidden>Lock decisions</button>
+<button id="compare" class="primary" hidden>Compare on CT 106</button>
+<p id="summary"></p>
+</aside></div></main>
+<script src="/review.js"></script>
+</html>
