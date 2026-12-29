@@ -338,6 +338,30 @@ Re-running the command for the same source identity leaves Studio progress
 untouched. The desks save independently after import. Verify the saved count,
 read-only batches, and resume position before continuing in Studio.
 
+### Studio CPU baseline on CT 106
+
+The local Model Training tab supports one real fixed run for the original
+frozen CP13 validation study. The review CLI accepts action `baseline` with
+study ID, current revision and explicit `confirm` equal to
+`cp13-studio-tfidf-001`. The browser cannot supply code, paths, training
+rows or parameters. `studio_baseline.py` dispatches a fixed Python program
+through the existing authenticated worker command. The host and container
+must already be online. No wake packet is sent by this action.
+
+The worker checks storage, permissions and the frozen checksum, reserves
+the NLP host, then fits the existing CPU TF-IDF logistic regression on
+25,063 archived training labels from 18 streams. It uses the target and
+up to four prior rows. The validation cutoff maximizes archived agreement
+by kappa on 6,939 rows. Compare against locked human decisions separately
+via the normal report action. No test scoring, human training, or promotion
+occurs. The validation sample overlaps the cutoff selection data.
+
+The model, manifest, metrics and validation scores live in the two existing
+CT experiment trees. A repeated request verifies stored artifact checksums
+and reuses the completed experiment. An incomplete run requires inspection.
+Check `reload_verified`, validation counts and the observed human comparison.
+Tests in `py_scripts/tests/test_studio_baseline.py` use mocked dispatch.
+
 ### Studio checkpoints, human reliability and saved-model comparison
 
 The local `studio_review.py` CLI also accepts these JSON actions with the study

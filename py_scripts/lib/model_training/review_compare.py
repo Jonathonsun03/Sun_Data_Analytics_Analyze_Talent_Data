@@ -32,6 +32,10 @@ def score_on_ct():
         raise ValueError("Study changed")
     run = request["run"]
     folder, manifest, checksum = saved_manifest(run, digest)
+    if manifest.get("experiment_type") == "studio_validation":
+        from py_scripts.lib.model_training.nlp_artifacts import file_checksum
+        if file_checksum(folder / "validation_predictions.csv") != manifest["artifacts"]["validation_sha256"]:
+            raise ValueError("Validation prediction checksum mismatch")
     rows = load_examples(study)
     valid = rows.loc[rows["split"].eq("validation")]
     column = "diagnostic_probability" if run == "cp13-round4-large-002" else "probability"
@@ -51,6 +55,8 @@ def score_on_ct():
     training = dict(rows=metrics.get("training_rows", selection.get("training_rows")),
                     streams=metrics.get("training_streams", len(selection.get("training_videos", []))),
                     context=metrics.get("context"))
+    if manifest.get("experiment_type") == "studio_validation":
+        training.update(validation=metrics["validation"], reload=metrics["reload_verified"])
     print(json.dumps({
         "batchMetrics": grouped, "training": training,
         "run": run, "manifest": checksum, "cutoff": cutoff,

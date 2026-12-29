@@ -7,10 +7,11 @@ from datetime import datetime, timezone
 
 from py_scripts.lib.model_training.studio_reliability import agreement
 from py_scripts.lib.model_training.studio_sample import frozen_rubric
+from py_scripts.lib.model_training.studio_baseline import RUN_ID
 
 # Preserve the separate validation sweep cutoff recorded in the CP13 review on 2026-12-29.
 RUNS = {"cp13-round3-001-control": None, "cp13-round4-large-002": None,
-        "cp13-round4-large-002@sweep": 0.10906197875738144}
+        "cp13-round4-large-002@sweep": 0.10906197875738144, RUN_ID: None}
 
 
 def finalized(state, answer):

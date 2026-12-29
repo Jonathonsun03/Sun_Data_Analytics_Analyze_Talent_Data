@@ -143,7 +143,7 @@ def process(data):
         return {"published": frozen_rubric(), "studies": studies}
     if action == "create":
         directory = create(root, data["config"])
-    elif action in ("open", "save", "lock", "checkpoint", "target", "report", "recheck", "archive", "criteria") and re.fullmatch("[a-f0-9]{32}", data["id"]):
+    elif action in ("baseline", "open", "save", "lock", "checkpoint", "target", "report", "recheck", "archive", "criteria") and re.fullmatch("[a-f0-9]{32}", data["id"]):
         directory = root / data["id"]
     else:
         raise ValueError("Unknown study request.")
@@ -153,6 +153,10 @@ def process(data):
         state = json.loads(path.read_text())
         for code, channel in state["channels"]:
             require_allowed(code, channel)
+        if action == "baseline":
+            from py_scripts.lib.model_training.studio_baseline import run_baseline
+            fcntl.flock(lock, fcntl.LOCK_UN)
+            return run_baseline(state, data)
         if action == "criteria":
             if data.get("revision") != state["revision"] or state.get("parent"):
                 raise ValueError("Reopen the original study before changing criteria.")
