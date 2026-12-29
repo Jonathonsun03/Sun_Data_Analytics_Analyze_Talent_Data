@@ -1,0 +1,12 @@
+[Unit]
+Description=Read-only Proxmox NLP status for Research Studio
+
+[Socket]
+ListenStream=/run/sun-data-nlp-status.sock
+SocketGroup=sun-data-lifecycle
+SocketMode=0660
+Accept=yes
+MaxConnections=2
+
+[Install]
+WantedBy=sockets.target
