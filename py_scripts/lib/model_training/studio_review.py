@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+from py_scripts.lib.model_training.studio_splits import queue_manifest
 from py_scripts.lib.model_training.studio_reliability import schedule
 from py_scripts.lib.model_training.studio_recheck import create_recheck, recheck_result
 from py_scripts.lib.model_training.studio_reports import checkpoint, locked_sample, reliability, report
@@ -47,14 +48,15 @@ def create(root, config):
     for code, channel in channels:
         require_allowed(code, channel)
     order = schedule(len(items), config["repeat"], config["seed"])
+    manifest = queue_manifest(config, items, order, batch_edges(order, config["size"]))
     directory = root / uuid.uuid4().hex
     directory.mkdir(parents=True, mode=0o700)
-    edges = batch_edges(order, config["size"])
+    edges = manifest["edges"]
     start = 0
     for batch, end in enumerate(edges):
         write(directory / f"batch-{batch}.json", [items[i] for i in order[start:end]])
         start = end
-    write(directory / "sample.json", dict(order=order, edges=edges))
+    write(directory / "sample.json", manifest)
     state = dict(id=directory.name, config=config, channels=channels, revision=0,
                  created=datetime.now(timezone.utc).isoformat(), locked=False,
                  answers=[None] * len(order), cursor=0)
@@ -111,7 +113,7 @@ def display(directory, state, position=None):
         items = [sample_data["items"][i] for i in order[start:edges[batch]]]
     else:
         items = json.loads((directory / f"batch-{batch}.json").read_text())
-    state["comparable"] = (not state.get("parent") and state["config"].get("split") == "validation"
+    state["comparable"] = (not state.get("parent") and state["config"].get("split") in ("validation", "mixed")
                            and state["config"]["dataset"].get("source") == "cp13"
                            and bool(state["config"]["dataset"].get("checksum"))
                            and state["config"]["rubric"] == frozen_rubric())

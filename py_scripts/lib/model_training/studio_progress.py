@@ -3,6 +3,7 @@
 import json
 from datetime import datetime, timezone
 
+from py_scripts.lib.model_training.studio_splits import counts
 from py_scripts.lib.model_training.studio_reports import RUNS, finalized, locked_sample, reliability
 from py_scripts.lib.model_training.studio_recheck import recheck_result
 
@@ -63,7 +64,7 @@ def evidence(state, manifest):
         human = reliability(pairs, answers)
     if pairs:
         human["delays"] = delays(pairs, answers, manifest.get("reference"))
-    return dict(primary=len(primary), positives=sum(answers[i]["value"] == "1" for i in primary),
+    return dict(bySplit=counts(state, manifest, primary), primary=len(primary), positives=sum(answers[i]["value"] == "1" for i in primary),
                 batches=batches, human=human, criteria=state.get("criteria") or
                 dict(DEFAULTS, kappa=state.get("kappaTarget", 0.7)))
 
@@ -102,9 +103,8 @@ def study_summary(path):
     manifest.setdefault("edges",[len(answers)])
     progress = evidence(state, manifest)
     saved = history(path.parent)
-    current = [r for r in saved if r["metrics"]["n"] == progress["primary"]]
-    model = next((r for r in current if r["variant"] == next(iter(RUNS))), None)
-    model = model or (current[-1] if current else None)
+    current = [r for r in saved if r["metrics"]["n"] == progress["bySplit"]["validation"]["n"]]
+    model = current[-1] if current else None
     return dict(parent=state.get("parent"), humanKappa=progress["human"].get("kappa"), lines=progress["primary"],
                 modelKappa=model["metrics"]["kappa"] if model else None,
                 completed=progress["criteria"]["manual"], revision=state["revision"], id=state["id"], name=config["name"], created=state["created"], updated=updated,

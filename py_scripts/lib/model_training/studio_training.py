@@ -4,13 +4,12 @@ import hashlib
 import json
 from collections import Counter, defaultdict
 
+from py_scripts.lib.model_training.studio_splits import SPLITS, catalog_roles, positions
 from py_scripts.lib.model_training.nlp_remote import study_fingerprint
 from py_scripts.lib.model_training.source import require_study_allowed
 from py_scripts.lib.model_training.studio_reports import locked_sample, selected_rows
 from py_scripts.lib.model_training.studio_sample import frozen_path, frozen_rubric
 from py_scripts.lib.talent_lifecycle.policy import require_allowed
-
-SPLITS = ("train", "validation", "test")
 
 
 def frozen_inventory():
@@ -36,7 +35,7 @@ def membership(dataset, frozen):
             return frozen
         lookup = {hashlib.sha256(v.encode()).hexdigest()[:10]: v for v in frozen}
         return {lookup[key]: frozen[lookup[key]] for key in ids if key in lookup}
-    return {video: SPLITS[group] for video, group in zip(ids, dataset["groups"], strict=True)}
+    return catalog_roles(dataset)
 
 
 def selections(directory, current, frozen, digest):
@@ -71,13 +70,14 @@ def human_inventory(root, rubric, digest, frozen):
             continue
         groups = membership(dataset, frozen)
         protected.update(v for v, group in groups.items() if group != "train")
-        if config["split"] != "train":
+        if config["split"] not in ("train", "mixed"):
             continue
         for code, channel in study["channels"]:
             require_allowed(code, channel)
         sample = json.loads((path.parent / "sample.json").read_text())
         sample.setdefault("edges", [len(study["answers"])])
         primary, _, _ = locked_sample(study, sample)
+        primary = positions(study, sample, primary, "train")
         for i, row in selected_rows(path.parent, sample, primary).items():
             video = row.get("video")
             if groups.get(video) == "train":
@@ -115,5 +115,5 @@ def training_inventory(root, config, library):
         archived = labels if matches and valid else {}
         info = summarize(groups, source, decisions if valid or source == "catalog" else {},
                          protected, archived, totals if valid else None)
-        results.append(dict(info, key=key, name=name, source=source, compatible=matches and valid))
+        results.append(dict(info, members=groups, key=key, name=name, source=source, compatible=matches and valid))
     return results

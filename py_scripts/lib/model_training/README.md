@@ -284,6 +284,16 @@ The preview is for a trusted local machine only.
   then record ID. Balancing cycles through channels while they have messages.
   A new selection may overlap previous studies. Check historical exposure
   separately. Test groups are excluded within the selected dataset.
+- `studio_splits.py` routes the new `mixed` queue. Sample the union of
+  training and validation streams with the same seed and channel balancing.
+  A small batch can contain just one group. Reserved test streams are
+  excluded. Store roles by original item in sample.json and resolve them
+  through the saved order, so repeats cannot shift later assignments.
+  Existing single-group studies retain their original role and cursor.
+  The desk hides item roles. Reports count locked first decisions by group
+  in `bySplit` and measure reliability across both groups. Only validation
+  positions enter comparison. Training inventory excludes protected streams.
+  A training report also returns `members` keyed by video ID for inspection.
 - `studio_review.py` stores order and batch boundaries in sample.json,
   messages and source keys in batch-<index>.json, and the configuration, rubric, notes, decisions and revision in review.json
   under the configured processed root at
@@ -389,7 +399,7 @@ ID and current revision. Studio keeps these actions separate from publication.
 - With `training: true`, a report also includes aggregate inventories from
   `studio_training.py` for the current study, frozen CP13 and saved recipes.
   Frozen automated labels require the matching rubric and snapshot. Human
-  counts use finalized first decisions from training studies with the same
+  counts use finalized first decisions from training streams with the same
   rubric, source and selected training streams, including archived studies.
   Each stream and message pair counts once. Conflicting votes, blind rechecks
   and known held-out streams are excluded. Matching is scoped to Studio and
@@ -407,7 +417,7 @@ ID and current revision. Studio keeps these actions separate from publication.
 - `report` uses `studio_reports.py` to return consistency for locked pairs,
   plus available model results for eligible frozen CP13 validation studies.
   Only the first locked decision per source item enters model comparison.
-  A new lock changes the reference set. Previously cached reports remain
+  New validation decisions change the reference set. Previously cached reports remain
   in the study directory and only exact matches appear in the current view.
 
 A report with a supported run name requests an uncached comparison through
@@ -434,6 +444,6 @@ The archive supplies a separate baseline. Human decisions are the reference.
 These comparisons are exploratory because validation rows were reused and
 the reviewer and models may have seen different context.
 
-Run `.venv/bin/python -m unittest py_scripts.tests.test_studio_review py_scripts.tests.test_studio_reports`.
+Run `.venv/bin/python -m unittest py_scripts.tests.test_studio_review py_scripts.tests.test_studio_reports py_scripts.tests.test_studio_splits`.
 Use a temporary practice study to test checkpoint locks and linked rechecks.
 Never create practice decisions in a live study.

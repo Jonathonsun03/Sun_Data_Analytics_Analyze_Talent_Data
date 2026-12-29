@@ -5,6 +5,7 @@ import json
 import subprocess
 from datetime import datetime, timezone
 
+from py_scripts.lib.model_training.studio_splits import positions
 from py_scripts.lib.model_training.studio_reliability import agreement
 from py_scripts.lib.model_training.studio_sample import frozen_rubric
 from py_scripts.lib.model_training.studio_baseline import RUN_ID
@@ -113,7 +114,8 @@ def report(directory, state, sample, data, write):
     result = dict(batches=batches, primary=len(primary), human=reliability(pairs, answers),
                   models=[], eligible=False)
     dataset = config.get("dataset", {})
-    if (not primary or config.get("split") != "validation" or dataset.get("source") != "cp13"
+    primary = positions(state, sample, primary, "validation")
+    if (not primary or dataset.get("source") != "cp13"
             or not dataset.get("checksum") or config["rubric"] != frozen_rubric()):
         return result
     rows = selected_rows(directory, sample, primary)
@@ -132,6 +134,7 @@ def report(directory, state, sample, data, write):
         saved = comparison(directory, config, labels, run, data.get("run") == run, write, groups)
         if saved:
             result["models"].append(dict(saved, variant=run, training=training_info(saved)))
+    result["models"].sort(key=lambda model: model["created"], reverse=True)
     return result
 
 # The two original snapshots predate training metadata in CT responses.

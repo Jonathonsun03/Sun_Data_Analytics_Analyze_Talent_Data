@@ -5,6 +5,7 @@ import json
 import random
 from collections import defaultdict, deque
 
+from py_scripts.lib.model_training.studio_splits import REVIEW, catalog_roles
 from py_scripts.lib.lakehouse_connection import connect_lakehouse
 from py_scripts.lib.model_training.review_context import archived_rows, review_item
 from py_scripts.lib.talent_lifecycle.policy import require_allowed
@@ -51,10 +52,14 @@ def frozen_rows(config):
 
     require_study_allowed()
     subset = set(config["dataset"].get("ids", []))
+    roles = REVIEW if config["split"] == "mixed" else (config["split"],)
+    assignments = {}
     videos = set()
     with (frozen_path() / "private/examples.jsonl").open() as handle:
         for row in map(json.loads, handle):
-            if row["split"] != config["split"]:
+            if assignments.setdefault(row["video_id"], row["split"]) != row["split"]:
+                raise ValueError("Frozen stream appears in multiple groups.")
+            if row["split"] not in roles:
                 continue
             key = hashlib.sha256(row["video_id"].encode()).hexdigest()[:10]
             if subset and key not in subset:
@@ -77,7 +82,7 @@ def sample_frozen(config, rng):
     chosen = draw(groups, count, rng)
     history = archived_rows(sorted({r["pipeline_run_id"] for r in chosen}),
                             {r["video_id"] for r in chosen})
-    return [dict(review_item(r, history), video=r["video_id"], talent=r["talent_code"])
+    return [dict(review_item(r, history), video=r["video_id"], role=r["split"], talent=r["talent_code"])
             for r in chosen]
 
 
@@ -117,7 +122,7 @@ def sample_catalog(con, ids, config, count, rng):
 def sample(config, *, count_only=False):
     dataset = config["dataset"]
     rng = random.Random(config.get("seed"))
-    if config["split"] not in ("train", "validation"):
+    if config["split"] not in (*REVIEW, "mixed"):
         raise ValueError("Only training and validation are available.")
     frozen = dataset["source"] == "cp13"
     if frozen:
@@ -126,9 +131,10 @@ def sample(config, *, count_only=False):
         items = sample_frozen(config, rng)
         ids = sorted({item["video"] for item in items})
     else:
-        group = int(config["split"] == "validation")
-        ids = [v for v, g in zip(dataset["ids"], dataset["groups"], strict=True) if g == group]
-        if not ids or len(set(ids)) != len(ids):
+        assignments = catalog_roles(dataset)
+        roles = REVIEW if config["split"] == "mixed" else (config["split"],)
+        ids = [v for v, role in assignments.items() if role in roles]
+        if not ids:
             raise ValueError("Choose a nonempty group with unique streams.")
     with connect_lakehouse(unified_database_path()) as con:
         con.execute("SET threads = 4")
@@ -152,6 +158,8 @@ def sample(config, *, count_only=False):
                 return available
             items = sample_catalog(con, ids, config, requested_count(config, available), rng)
     for item in items:
+        if not frozen:
+            item["role"] = assignments[item["video"]]
         item["streamer"] = names[item["video"]]
     if len({(r["video"], r["id"]) for r in items}) != len(items):
         raise ValueError("Duplicate source messages detected.")
