@@ -94,6 +94,14 @@ checks the live execution target, dedicated model storage, and study fingerprint
 when it dispatches training. The ModernBERT worker checks CUDA availability.
 Use `check-nlp` to inspect the current setup during installation or troubleshooting.
 
+For [Round 4](../../notebooks/model_training/cp_13/04_model_capacity.qmd),
+set `QUALITATIVE_NLP_EXPANDABLE_SEGMENTS=1` on the launcher to pass
+`PYTORCH_ALLOC_CONF=expandable_segments:True` to that CT worker only.
+ModernBERT-large exhausted memory with the default allocator on the GTX 1080.
+On December 28, 2026, `cp13-round4-large-small-004` passed with expandable
+segments at batch size one, peak allocation 7,933,714,944 bytes and identical
+probabilities after reload. Keep download metadata outside the flat snapshot.
+
 ## Frozen data and agreement
 
 The study uses CP13 from `chat_monetary_growth_v1` and
@@ -178,3 +186,211 @@ deployment of a selected model are separate from training.
 The notebook reads historical analytics CPU baselines from the frozen study's
 `private/models/` directory. It retrieves new run metrics from CT 106 when
 a remote model run ID is selected. It performs no model fitting or inference.
+
+## Blind review desk
+
+Start from the repository root with
+`.venv/bin/python py_scripts/run/model_training/review.py`.
+Open http://127.0.0.1:8765 on the analytics machine. For remote use, forward
+8765 to the same local port in VS Code or use
+`ssh -N -L 8765:127.0.0.1:8765 user@analytics-host` with your normal SSH target.
+Keep this single-user app on loopback. Anyone with access to that port can
+read and change the active review. A transient user unit called cp13-review
+can be stopped with `systemctl --user stop cp13-review`. It expires at reboot.
+
+The default reviewer is local. Use one process per reviewer and separate
+browser profiles. For example, a second reviewer can run
+`.venv/bin/python py_scripts/run/model_training/review.py --reviewer coder2 --port 8766`.
+Reviewer IDs separate files but provide no authentication. For independent
+coding, both people should lock the same batches before discussing results.
+
+- `review_batches.py` selects validation only from cp13-v1. Seed 13 shuffles
+  within talent, interleaves available rows and shuffles within each batch.
+  Early batches of 30 contain ten per talent. Later batches exhaust smaller
+  groups and the last may be partial. These batches are disjoint from one
+  another but can include messages examined during prior troubleshooting.
+- `review_server.py` serves `review.html` and `review.js`. Save a note with
+  0, 1 or ?. Revisit unsure rows and resolve every label before locking.
+  Locking permanently disables edits to that batch. Progress lives beside
+  the study under `model_training/human_reviews/cp13-v1/<study SHA-256>/balanced-v1/<reviewer>/<batch>.json`.
+  The file records ordered IDs, answers, notes, revision, lock status and
+  any completed comparison. Browser storage remembers the batch number and context window.
+- `review_compare.py` uses the authenticated worker launcher and troubleshooting
+  checkout. Compare can wake CT 106. It sends IDs and binary decisions over
+  SSH, verifies the study and aligns saved Round 3 control validation scores
+  to frozen rows. CT 106 computes agreement at the saved threshold. Notes stay
+  local. Retry after an outage without unlocking. No fitting or publication
+  occurs. The app shows model and archive separately against the human, with
+  undefined κ if both assign the same constant. This is exploratory evidence.
+  Do not average batch κ or generalize the balanced sample to traffic prevalence.
+
+To check a new setup, verify the first message and context load, code a row
+in a practice reviewer profile, reload and revisit it, and confirm that
+comparison stays hidden before locking. This interface currently supports
+CP13 only. A new construct needs a frozen study, eligibility policy, rubric,
+and matching prediction manifest with a locked cutoff.
+
+### Speaker and context display
+
+`review_context.py` reconstructs up to 20 consecutive earlier rows from the
+original batch requests within the same validation stream. It verifies the
+target and prior four against the frozen study. Chat handles and timestamps
+come from the archive. Green shading marks earlier messages from the target
+handle. Tan rows are stream subtitles without individual speaker attribution.
+
+Choose 4, 8 (default), 12 or 20 **preceding** rows. The target is extra.
+Scroll up inside the conversation for older rows. Each new decision records
+the selected window at save time, available prior row count and speaker
+display flag. Existing decisions without these fields used up to four
+preceding rows with source labels alone. The desk does not track scrolling
+or earlier window changes. For a matched study use one fixed setting across
+reviewers and batches. Four matches the archived window. ModernBERT prior4
+uses source and text without handles. Expanded human review changes the
+available evidence and leaves model inputs and archived decisions untouched.
+
+## Qualitative stream selection preview
+
+Run `.venv/bin/python py_scripts/run/model_training/stream_catalog.py` from
+the analytics checkout. The Apps loopback preview invokes it on demand.
+This read-only Python entrypoint uses `stream_catalog.py` in this library
+and `sql_queries/unified_db/qualitative/stream_selection.sql`. The analytics
+checkout owns schema version 1. Output is JSON with a version and streams
+array. Each unique video has an ID, title, channel code and name, UTC start
+date (publication fallback), rounded minutes, subtitle presence, message
+count, distinct nonempty user ID count, paid message count and amounts.
+The amounts object groups positive payments by recorded currency label
+with min, max, median and total. Currency labels may be ambiguous.
+Only processing-allowed live streams with chat are included. No individual
+messages or user IDs leave the query. The Apps preview owns filters and
+browser selections. No training, publication or test assignment occurs here.
+
+## Local Studio review
+
+Use the Apps preview at http://127.0.0.1:8767/research-studio/qualitative
+for a new single-reviewer study. The older CP13 desk on 8765 retains its
+own samples and decisions. Both interfaces label subtitles by channel owner.
+This does not establish who spoke in a collaboration or clip.
+
+The preview calls `py_scripts/run/model_training/studio_review.py` once per
+request with a JSON object on stdin and reads JSON on stdout. The analytics
+checkout owns the studio-v1 format. Actions are list, count (dataset and split in config), create (config), open
+(id and optional position), save (id, revision, index, value, note, start, end) and lock (id, revision).
+The preview is for a trusted local machine only.
+
+- `studio_sample.py` draws chat from archived cp13-v1 training or validation
+  inputs or a saved selection's training or validation streams. The latter
+  uses `sql_queries/unified_db/qualitative/studio_conversation.sql` for timed,
+  nonblank chat and subtitles within a video. Equal timestamps sort by source
+  then record ID. Balancing cycles through channels while they have messages.
+  A new selection may overlap previous studies. Check historical exposure
+  separately. Test groups are excluded within the selected dataset.
+- `studio_review.py` stores order and batch boundaries in sample.json,
+  messages and source keys in batch-<index>.json, and the configuration, rubric, notes, decisions and revision in review.json
+  under the configured processed root at
+  `model_training/human_reviews/studio-v1/<study-id>/`. The study lock is
+  permanent in the app. Batch count defaults to one and can extend to the
+  ceiling of eligible messages divided by batch size. Repeats add decisions
+  within batches. Open returns one batch of context at a time, including
+  when reading older single-file studies. A file lock serializes writes and stale revisions fail.
+  Original and repeat positions have distinct answers. No labels are published,
+  imported into training, or added to legacy reviews.
+- `studio_reliability.py` spreads blind repeats across the queue after at
+  least ten intervening originals (half the sample for studies under 20).
+  Positions are seeded and separated in queue order. Manual navigation can
+  shorten the delay. Use the first occurrence for primary labels. The lock
+  report compares binary pairs with observed agreement and Cohen's kappa.
+  Treat these as exploratory same-session checks. Small samples, memory,
+  earlier exposure and manual navigation can affect agreement.
+
+Run `.venv/bin/python -m unittest py_scripts.tests.test_studio_review`.
+For UI verification, use a practice study, save an unsure note, resume,
+resolve all positions, lock, and check agreement and read-only status.
+
+### Resume the original local CP13 desk in Studio
+
+The one-time CLI option
+`.venv/bin/python py_scripts/run/model_training/studio_review.py --import-local-cp13`
+uses `studio_import.py` to rebuild the balanced-v1 validation order, verify
+ordered IDs against the local review files and copy progress into a separate
+studio-v1 study. It preserves locked answers, records the source batch files
+including comparisons in original.json, and uses eight prior rows. It adds
+no repeats. The first unanswered or unsure message becomes the resume point.
+Re-running the command for the same source identity leaves Studio progress
+untouched. The desks save independently after import. Verify the saved count,
+read-only batches, and resume position before continuing in Studio.
+
+### Studio checkpoints, human reliability and saved-model comparison
+
+The local `studio_review.py` CLI also accepts these JSON actions with the study
+ID and current revision. Studio keeps these actions separate from publication.
+
+- `list` returns summaries in most recently saved order. Earlier records use
+  the latest available decision timestamp or study creation time. Opening a
+  study leaves the ordering alone. Saves, locks, goals and archive changes
+  update the study timestamp.
+- `archive` sets a boolean archived flag on the selected study. It requires
+  the current revision and preserves the queue, saved position, decisions
+  and locks. Archived studies remain searchable and can be restored. This
+  flag is independent of talent lifecycle and does not alter data collection.
+- `criteria` saves optional model kappa, unique finalized line and positive
+  decision targets with any/all logic, or manual completion with a reason.
+  `studio_progress.py` keeps a timestamped criteria history and summarizes
+  the study, timed repeat pairs, linked rechecks and cached comparisons.
+  Older `target` requests remain compatible. No goal locks decisions.
+- `library` uses `studio_library.py` for working revisions under
+  `model_training/human_reviews/studio-library-v1/{drafts,catalog,cp13}/`
+  in the processed root. Omit the key to read. Send the collection key,
+  expected revision and complete items to save. Stale updates fail. Drafts
+  are append-only. Dataset replacement and deletion preserve prior revisions.
+  These recipes do not publish data or modify frozen studies.
+- With `training: true`, a report also includes aggregate inventories from
+  `studio_training.py` for the current study, frozen CP13 and saved recipes.
+  Frozen automated labels require the matching rubric and snapshot. Human
+  counts use finalized first decisions from training studies with the same
+  rubric, source and selected training streams, including archived studies.
+  Each stream and message pair counts once. Conflicting votes, blind rechecks
+  and known held-out streams are excluded. Matching is scoped to Studio and
+  the frozen split. Check earlier work separately for previous exposure.
+  Combined mode shows each stage separately. No labels are published or fitted.
+- `checkpoint` locks one zero-based batch after every answer is binary.
+  It permanently protects those answers, including the first four imported
+  batches, without closing the remaining queue. The original full lock still
+  requires all messages to be decided. Use a checkpoint for partial review.
+- `recheck` uses `studio_recheck.py` to draw a specified count of locked
+  first-pass messages without replacement. A new linked study freezes the
+  sample, prior positions and labels with the original rubric and context.
+  The API withholds the reference until the recheck is locked. The original
+  study stays independent. Rechecks have no automatic waiting interval.
+- `report` uses `studio_reports.py` to return consistency for locked pairs,
+  plus available model results for eligible frozen CP13 validation studies.
+  Only the first locked decision per source item enters model comparison.
+  A new lock changes the reference set. Previously cached reports remain
+  in the study directory and only exact matches appear in the current view.
+
+A report with a supported run name requests an uncached comparison through
+`review_compare.py`. This can wake pve-nlp and uses SSH identity and mount
+checks before CT 106 compares saved validation predictions with the supplied
+IDs and binary decisions. No fitting, new inference, or test split is involved.
+The worker verifies the study checksum, manifest and complete alignment of
+validation rows. It receives no notes. The returned review comparison is
+cached as `comparison-<key>.json` alongside the study with run, manifest
+checksum, threshold, metrics and aligned decisions. The key includes source
+checksum, run variant, ordered IDs and labels. Treat these files as private.
+Run manifests, model files and original predictions remain on CT 106.
+The UI requests a checkpoint before a comparison. Retry a failed comparison
+with the updated revision. A human-only report skips model access. New
+comparisons include CT-computed batch metrics alongside cumulative metrics.
+Existing snapshots stay unchanged. Their model training counts are shown
+only for previously verified manifest checksums.
+
+Round 3 uses probability and the manifest threshold. Round 4 uses
+diagnostic_probability. Its manifest threshold is 0.11. The separate
+`cp13-round4-large-002@sweep` view uses 0.10906197875738144 from the
+29 December 2026 CP13 comparison. Both use the same Round 4 scores.
+The archive supplies a separate baseline. Human decisions are the reference.
+These comparisons are exploratory because validation rows were reused and
+the reviewer and models may have seen different context.
+
+Run `.venv/bin/python -m unittest py_scripts.tests.test_studio_review py_scripts.tests.test_studio_reports`.
+Use a temporary practice study to test checkpoint locks and linked rechecks.
+Never create practice decisions in a live study.
