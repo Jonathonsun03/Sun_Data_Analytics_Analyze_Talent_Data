@@ -306,6 +306,25 @@ Run `.venv/bin/python -m unittest py_scripts.tests.test_studio_review`.
 For UI verification, use a practice study, save an unsure note, resume,
 resolve all positions, lock, and check agreement and read-only status.
 
+### Studio host and storage checks
+
+The Apps launcher reads `~/.config/sun-data-analytics/studio.config` and
+passes resolved paths to Python. See the Apps README section “Move Research
+Studio with the analytics container” for installation and cutover. Keep the
+two checkouts together on the processing host. The Samba share supplies
+data. CT 106 remains responsible for model training, inference and evaluation.
+
+`studio_storage.py` uses the shared path helpers. The launcher runs
+`py_scripts/run/model_training/studio_review.py --check-storage` to verify
+the configured mount, readable raw root, existing lakehouse, writable
+processed storage and optional study marker. It opens the catalog read-only.
+`STUDIO_CHECK_STORAGE=1` repeats filesystem checks before each review and
+catalog CLI invocation without opening a second database connection.
+These checks cannot guarantee network filesystem locking or durability.
+Check real save/reopen behavior in a disposable study during migration.
+Run `.venv/bin/python -m unittest py_scripts.tests.test_studio_storage`
+to exercise missing mounts, missing studies and output path isolation.
+
 ### Resume the original local CP13 desk in Studio
 
 The one-time CLI option
