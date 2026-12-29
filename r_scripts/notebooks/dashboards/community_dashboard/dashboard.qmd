@@ -126,6 +126,7 @@ htmltools::tags$div(
       format = "yyyy-mm-dd",
       separator = " to "
     ),
+    dash_ui_snapshot_ranges(),
     numericInput(
       inputId = "community_minimum_messages",
       label = "Minimum messages",
@@ -370,18 +371,20 @@ output$community_data_coverage <- renderUI({
   )
 })
 
-observe({
+community_date_bounds <- reactive({
   req(dashboard_talent_is_authorized(input$community_talent, community_session_access))
   selected <- community_allowed_talents %>%
     dplyr::filter(.data$talent_code == input$community_talent) %>%
     dplyr::slice_head(n = 1)
-  if (nrow(selected) != 1L ||
-      is.na(selected$earliest_chat_date[[1]]) ||
-      is.na(selected$latest_chat_date[[1]])) {
-    return()
-  }
+  req(nrow(selected) == 1L)
+  list(min = selected$earliest_chat_date[[1]], max = selected$latest_chat_date[[1]])
+})
+dashboard_bind_snapshot_ranges(input, session, community_date_bounds, "community_dates")
 
-  dates <- c(selected$earliest_chat_date[[1]], selected$latest_chat_date[[1]])
+observe({
+  limits <- community_date_bounds()
+  req(is.finite(limits$min), is.finite(limits$max))
+  dates <- c(limits$min, limits$max)
   link <- isolate(entry())
   if (identical(link$code, input$community_talent) && length(link$dates)) dates <- link$dates
   updateDateRangeInput(
@@ -389,8 +392,8 @@ observe({
     inputId = "community_dates",
     start = dates[1],
     end = dates[2],
-    min = selected$earliest_chat_date[[1]],
-    max = selected$latest_chat_date[[1]]
+    min = limits$min,
+    max = limits$max
   )
 })
 

@@ -83,39 +83,21 @@ dashboard_lifecycle_note <- paste(
 )
 ```
 
+```{r}
+overview_summary <- dashboard_overview_summary(
+  gsub("_", " ", dashboard_talent_label, fixed = TRUE),
+  if (all(dashboard_filter_summary$value[3:4] == "All available")) {
+    "All available dates"
+  } else {
+    paste(dashboard_filter_summary$value[3:4], collapse = " to ")
+  },
+  function(metric) dashboard_metric_display(dashboard_data, metric)
+)
+```
+
 # Overview
 
-This page summarizes the selected creator, reporting window, source data, and top-performing videos.
-
-## Row {height=22%}
-
-```{r}
-#| label: overview-total-views
-#| title: "Total Views"
-
-dashboard_metric_card(dashboard_data, metric = "total_views")
-```
-
-```{r}
-#| label: overview-total-revenue
-#| title: "Total Revenue"
-
-dashboard_metric_card(dashboard_data, metric = "total_revenue")
-```
-
-```{r}
-#| label: overview-total-videos
-#| title: "Videos / Streams"
-
-dashboard_metric_card(dashboard_data, metric = "video_count")
-```
-
-```{r}
-#| label: overview-average-views
-#| title: "Average Views"
-
-dashboard_metric_card(dashboard_data, metric = "average_views")
-```
+`r overview_summary`
 
 ## Row {height=55%}
 

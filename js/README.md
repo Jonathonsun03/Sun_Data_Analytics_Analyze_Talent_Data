@@ -26,7 +26,9 @@ videos into the requested view, keeping large catalogs usable. Its shared
 picker supports title search, date presets and custom ranges, primary-topic and
 normalized-keyword facets, removable filter chips, and explicit batch selection
 of matching streams. Filtering the option list does not silently change the
-current chart selection.
+current chart selection. The 1 week, 30 days and 90 days presets count
+inclusive UTC calendar days ending on the latest stream in the picker.
+All time clears the date restriction, including for undated streams.
 
 The alluvial and chatter--stream heatmap controls also provide a search-first
 chatter picker. It begins in automatic mode with the highest-engagement users

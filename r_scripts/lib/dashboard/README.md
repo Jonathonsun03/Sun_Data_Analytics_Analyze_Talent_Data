@@ -27,10 +27,19 @@ calls `dashboard_creator_overview()` in `data/creator_session.R`. That result
 holds the applied talent and dates. Subsequent reads use that selection,
 even when the user has edited the sidebar without clicking Apply.
 
-`ui/snapshot_ranges.R` sets the editable dates to the last 7, 30 or 90
-calendar days, including the selected talent’s latest available snapshot.
-Ranges stop at the earliest available date. All time restores both bounds.
-Check that the dates change immediately and plots refresh only on Apply.
+`ui/snapshot_ranges.R` supplies `dash_ui_snapshot_ranges()` and
+`dashboard_bind_snapshot_ranges(input, session, bounds, input_id)`. Pass a
+function returning Date values named `min` and `max` for the authorized
+selection. The default input is `snapshot_dates`. Community uses
+`community_dates` and stream dates. Individual Video uses the selected
+video's history. Company and Portfolio span the selected talents. Portfolio
+also lists the presets under Period and shows buttons under Custom dates.
+
+Check 7, 30 and 90 inclusive days ending at the latest available date,
+including a short history and a selection change. All time restores both
+bounds. Creator, Community and Portfolio wait for Apply. Company and
+Individual Video follow date edits immediately. Confirm the shared branding
+include leaves one frame around each titled metric.
 
 - `data/snapshot_queries.R` selects the latest eligible date for analytics
   and monetary rows independently, after the catalog joins. A video absent

@@ -31,22 +31,6 @@ execute:
   }
 }
 
-#snapshot_dates {
-  margin-bottom: .4rem;
-}
-
-.snapshot-ranges {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: .3rem;
-  margin-bottom: .75rem;
-}
-
-.snapshot-ranges .btn {
-  padding-inline: .1rem;
-  font-size: .78rem;
-}
-
 #snapshot_dates .input-daterange {
   flex-wrap: nowrap;
 }
@@ -227,34 +211,20 @@ actionButton(
   class = "btn-primary"
 )
 
-helpText("Quick ranges end at the latest available snapshot. Overview cards use the last snapshot in the selected range. Lifecycle charts use the full selected period.")
+helpText("Quick ranges end at the latest available snapshot. Overview metrics use the last snapshot in the selected range. Lifecycle charts use the full selected period.")
+```
+
+```{r}
+overview_summary <- dashboard_overview_summary(
+  textOutput("overview_selection", inline = TRUE),
+  textOutput("overview_period", inline = TRUE),
+  function(metric) textOutput(paste0("overview_", metric), inline = TRUE)
+)
 ```
 
 # Overview
 
-**Applied selection** · `r textOutput("overview_selection", inline = TRUE)`
-
-## Row {height=22%}
-
-```{r}
-#| title: "Total Views"
-uiOutput("overview_total_views")
-```
-
-```{r}
-#| title: "Total Revenue"
-uiOutput("overview_total_revenue")
-```
-
-```{r}
-#| title: "Videos / Streams"
-uiOutput("overview_total_videos")
-```
-
-```{r}
-#| title: "Average Views"
-uiOutput("overview_average_views")
-```
+`r overview_summary`
 
 ## Row {height=55%}
 
@@ -582,7 +552,11 @@ output$dashboard_data_freshness <- renderUI({
 })
 
 dashboard_snapshot_bounds <- reactiveVal(NULL)
-dashboard_bind_snapshot_ranges(input, session, dashboard_snapshot_bounds)
+dashboard_bind_snapshot_ranges(input, session, function() {
+  limits <- req(dashboard_snapshot_bounds())
+  req(identical(limits$talent_code, input$talent))
+  limits
+})
 dashboard_initial_talent_ready <- reactiveVal(FALSE)
 
 observe({
@@ -707,22 +681,13 @@ dashboard_filter_summary_reactive <- reactive({
 })
 
 output$overview_selection <- renderText({
-  settings <- dashboard_filter_summary_reactive()$value
-  paste(settings[[1]], "·", settings[[3]], "to", settings[[4]])
+  gsub("_", " ", dashboard_filter_summary_reactive()$value[[1]], fixed = TRUE)
 })
+output$overview_period <- renderText({
+  paste(dashboard_filter_summary_reactive()$value[3:4], collapse = " to ")
+})
+dashboard_overview_outputs(output, dashboard_data_reactive)
 
-output$overview_total_views <- dashboard_render_ui(function() {
-  dashboard_metric_card(dashboard_data_reactive(), "total_views")
-})
-output$overview_total_revenue <- dashboard_render_ui(function() {
-  dashboard_metric_card(dashboard_data_reactive(), "total_revenue")
-})
-output$overview_total_videos <- dashboard_render_ui(function() {
-  dashboard_metric_card(dashboard_data_reactive(), "video_count")
-})
-output$overview_average_views <- dashboard_render_ui(function() {
-  dashboard_metric_card(dashboard_data_reactive(), "average_views")
-})
 output$overview_performance_over_time <- dashboard_render_ui(function() {
   data <- dashboard_data_reactive()
   dashboard_stage("creator.chart", dashboard_monthly_performance_plot(data, dashboard_talent_label(data)))

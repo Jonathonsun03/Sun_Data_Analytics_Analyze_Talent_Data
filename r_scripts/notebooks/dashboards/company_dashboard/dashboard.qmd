@@ -549,6 +549,8 @@ dateRangeInput(
   separator = " to "
 )
 
+dash_ui_snapshot_ranges()
+
 helpText(
   "All authorized company talents are selected by default. Remove talents to compare a subset. ",
   "The date range selects daily analytics snapshots, matching the creator dashboard; ",
@@ -942,6 +944,11 @@ selected_talent_codes <- reactive({
 })
 
 dashboard_snapshot_bounds <- reactiveVal(NULL)
+dashboard_bind_snapshot_ranges(input, session, function() {
+  limits <- req(dashboard_snapshot_bounds())
+  req(identical(limits$talent_codes, sort(selected_talent_codes())))
+  limits
+})
 
 observe({
   selected_codes <- selected_talent_codes()

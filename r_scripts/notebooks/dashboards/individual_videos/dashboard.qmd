@@ -134,6 +134,8 @@ dateRangeInput(
   separator = " to "
 )
 
+dash_ui_snapshot_ranges()
+
 uiOutput("video_data_freshness")
 
 helpText(
@@ -349,6 +351,11 @@ selected_video_row <- reactive({
     dplyr::slice_head(n = 1)
   validate(need(nrow(selected) == 1, "Select an authorized video."))
   selected
+})
+
+dashboard_bind_snapshot_ranges(input, session, function() {
+  selected <- selected_video_row()
+  list(min = selected$first_snapshot_date[[1]], max = selected$latest_snapshot_date[[1]])
 })
 
 observeEvent(

@@ -37,6 +37,11 @@
     const matching = new Set();
     const selectedTopics = new Set();
     const selectedKeywords = new Set();
+    const dayMs = 86400000;
+    const latestDay = videos.reduce((latest, video) => {
+      const time = Date.parse(video.streamAt);
+      return Number.isFinite(time) ? Math.max(latest, Math.floor(time / dayMs)) : latest;
+    }, -Infinity);
     let dateMode = "all";
     const picker = document.createElement("details");
     picker.className = "sd-video-picker sd-video-picker--catalog";
@@ -60,9 +65,10 @@
     const dateSelect = document.createElement("select");
     dateSelect.setAttribute("aria-label", "Filter streams by date");
     [
-      ["all", "Any date"],
-      ["30", "Last 30 days"],
-      ["90", "Last 90 days"],
+      ["all", "All time"],
+      ["7", "1 week"],
+      ["30", "30 days"],
+      ["90", "90 days"],
       ["this-year", "This year"],
       ["previous-year", "Previous year"],
       ["custom", "Custom range"]
@@ -248,13 +254,13 @@
 
     function dateMatches(video) {
       if (dateMode === "all") return true;
+      if (!video.streamAt) return false;
       const value = new Date(video.streamAt);
       if (!Number.isFinite(value.getTime())) return false;
-      const now = new Date();
-      if (dateMode === "30" || dateMode === "90") {
-        const days = Number(dateMode);
-        return value.getTime() >= now.getTime() - days * 24 * 60 * 60 * 1000;
+      if (["7", "30", "90"].includes(dateMode)) {
+        return Math.floor(value.getTime() / dayMs) > latestDay - Number(dateMode);
       }
+      const now = new Date();
       if (dateMode === "this-year") return value.getUTCFullYear() === now.getUTCFullYear();
       if (dateMode === "previous-year") return value.getUTCFullYear() === now.getUTCFullYear() - 1;
       const isoDate = value.toISOString().slice(0, 10);

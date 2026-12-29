@@ -23,6 +23,11 @@
 - Keep language-neutral SQL in `sql_queries/` when it is reused across languages. Keep language-specific query loading and parameter binding in the respective `lib/` tree.
 - Document the R, Python, and prompt roles of a mixed workflow in its nearest workflow README, including its entrypoint and the path of each maintained prompt. If a new language is introduced, explain the capability it supplies and the interface between stages.
 
+## Dashboard design
+- Use the shared Sun Data Analytics theme in `r_scripts/notebooks/dashboards/branding.html` for every new or updated Quarto dashboard, including standalone editions. Match the main website and apps launcher with warm white backgrounds, navy typography, square white cards, thin neutral borders and blue top accents. Keep one visible frame per metric. Extend shared styles before adding local overrides.
+- For editable date ranges, offer **1 week**, **30 days**, **90 days** and **All time** alongside custom dates. Use `dash_ui_snapshot_ranges()` and `dashboard_bind_snapshot_ranges()` for Shiny. Count inclusive calendar days back from the latest date in the authorized selection, clamp to available history and preserve existing Apply behavior.
+- Check metric cards, readable filters, navigation and date controls at desktop and phone widths. See `r_scripts/lib/dashboard/README.md` for range validation.
+
 ## Data locations
 - Read raw and intermediate data from `/mnt/datalake/`.
 - Write non-code outputs, reports, and rendered artifacts to the configured DataLake.

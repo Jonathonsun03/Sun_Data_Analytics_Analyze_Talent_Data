@@ -37,6 +37,14 @@ notebook sources.
     replace the image data URI, alt text and title in this include and render
     again. For a single client deployment, use a separate copy of the include
     in its build. The default is shared across users.
+  - The same branding include embeds the light theme so standalone reports
+    need no external stylesheet. Keep its CSS variables aligned with
+    `css/styles/tokens.css` on the main site and `site/css/styles/tokens.css`
+    in the apps repository. The blue top border follows the apps launcher.
+    Keep Community layout rules in `community-dashboard.css`. After rendering,
+    check the mobile menu, active tab, filter contrast, card titles and table
+    headers at phone and laptop widths. Check Community sections separately
+    because Shiny creates them after the initial render.
   - All six Shiny dashboards include `dashboards/loading.html` in the Quarto
     header. Keep it with the dashboard sources when deploying. The standalone
     Talent report has no Shiny session and does not load this include.
@@ -62,8 +70,11 @@ notebook sources.
     files out of it. Check a slow refresh for caption changes and verify
     that charts and tables never show a second loading indicator.
   - `dashboards/talent_dashboard/dashboard.qmd` (Shiny) and `index.qmd` (standalone)
-    include `laptop-layout.html`. Overview wraps its four metrics into two
-    columns below 58rem of available width and one below 18rem. It stacks
+    include `laptop-layout.html`. The shared `dashboard_overview_summary()`
+    in `r_scripts/lib/dashboard/ui/metrics.R` combines the applied creator,
+    dates and four metrics in one card. At 48rem or less of available width
+    the strip becomes four rows with right-aligned values. Check that hiding
+    revenue works in both layouts and stays hidden when resizing. Quarto stacks
     the Shiny plots below 1440px wide or at most 900px tall. The initial
     applied dates come from the authorized creator's bounds. Confirm the
     label stays unchanged while editing dates and updates on Apply.

@@ -1,12 +1,13 @@
 dash_ui_portfolio_filters <- function(choices, bounds) {
+  periods <- dashboard_snapshot_ranges
+  periods[is.na(periods)] <- "all"
   htmltools::tagList(
     shiny::selectizeInput("talent_codes", "Talents", choices, selected = unname(choices), multiple = TRUE),
     shiny::actionLink("select_all", "Select all"),
     shiny::actionLink("clear", "Clear selection", class = "ms-3"),
     shiny::selectInput(
       "period", "Period",
-      c("Last 30 days" = "30", "Last 90 days" = "90", "Last year" = "365",
-        "All history" = "all", "Custom dates" = "custom"),
+      c(periods, "Last year" = "365", "Custom dates" = "custom"),
       selected = "90"
     ),
     shiny::conditionalPanel(
@@ -14,7 +15,8 @@ dash_ui_portfolio_filters <- function(choices, bounds) {
       shiny::dateRangeInput(
         "snapshot_dates", "Snapshot dates", start = max(bounds[1], bounds[2] - 89),
         end = bounds[2], min = bounds[1], max = bounds[2], separator = " to "
-      )
+      ),
+      dash_ui_snapshot_ranges()
     ),
     shiny::selectInput(
       "content_type", "Content type",
@@ -46,14 +48,22 @@ dash_ui_portfolio_session <- function(input, output, session, database_path) {
   shiny::observeEvent(input$clear, {
     shiny::updateSelectizeInput(session, "talent_codes", selected = character())
   })
+  selected_bounds <- shiny::reactive({
+    selected <- allowed[allowed$talent_code %in% input$talent_codes, ]
+    dates <- c(selected$earliest_analytics_snapshot_date, selected$latest_analytics_snapshot_date)
+    shiny::req(any(is.finite(dates)))
+    list(min = min(dates, na.rm = TRUE), max = max(dates, na.rm = TRUE))
+  })
+  dashboard_bind_snapshot_ranges(input, session, selected_bounds)
   filters <- shiny::reactive({
     shiny::req(input$period, input$content_type)
     codes <- input$talent_codes
     shiny::validate(shiny::need(length(codes) && all(codes %in% choices), "Select a talent to compare."))
+    limits <- selected_bounds()
     window <- switch(input$period,
       custom = input$snapshot_dates,
-      all = bounds,
-      c(max(bounds[1], bounds[2] - as.numeric(input$period) + 1), bounds[2])
+      all = c(limits$min, limits$max),
+      c(max(limits$min, limits$max - as.numeric(input$period) + 1), limits$max)
     )
     shiny::validate(shiny::need(
       length(window) == 2 && all(is.finite(window)) && window[1] <= window[2],
