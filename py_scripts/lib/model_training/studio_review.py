@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+from py_scripts.lib.model_training.studio_notes import append_note
 from py_scripts.lib.model_training.studio_splits import queue_manifest
 from py_scripts.lib.model_training.studio_reliability import schedule
 from py_scripts.lib.model_training.studio_recheck import create_recheck, recheck_result
@@ -132,6 +133,17 @@ def display(directory, state, position=None):
     return state
 
 
+def study_report(directory, state, manifest, data):
+    root = directory.parent
+    result = dict(models=[], eligible=False)
+    if not state.get("parent") and not data.get("human"):
+        result = report(directory, state, manifest, data, write)
+    if data.get("training"):
+        saved = library(root.parent / "studio-library-v1", {}, write)
+        result["datasets"] = training_inventory(root, state["config"], saved)
+    return enrich_report(directory, state, manifest, result)
+
+
 def process(data):
     root = processed_root() / "model_training" / "human_reviews" / "studio-v1"
     action = data["action"]
@@ -145,7 +157,7 @@ def process(data):
         return {"published": frozen_rubric(), "studies": studies}
     if action == "create":
         directory = create(root, data["config"])
-    elif action in ("baseline", "open", "save", "lock", "checkpoint", "target", "report", "recheck", "archive", "criteria") and re.fullmatch("[a-f0-9]{32}", data["id"]):
+    elif action in ("note", "baseline", "open", "save", "lock", "checkpoint", "target", "report", "recheck", "archive", "criteria") and re.fullmatch("[a-f0-9]{32}", data["id"]):
         directory = root / data["id"]
     else:
         raise ValueError("Unknown study request.")
@@ -155,6 +167,8 @@ def process(data):
         state = json.loads(path.read_text())
         for code, channel in state["channels"]:
             require_allowed(code, channel)
+        if action == "note":
+            return append_note(directory, state, data, write)
         if action == "baseline":
             from py_scripts.lib.model_training.studio_baseline import run_baseline
             fcntl.flock(lock, fcntl.LOCK_UN)
@@ -178,13 +192,7 @@ def process(data):
                 child = create_recheck(directory, state, manifest, data["count"], write)
                 return display(child, json.loads((child / "review.json").read_text()))
             if action == "report":
-                result = dict(models=[], eligible=False)
-                if not state.get("parent") and not data.get("human"):
-                    result = report(directory, state, manifest, data, write)
-                if data.get("training"):
-                    saved = library(root.parent / "studio-library-v1", {}, write)
-                    result["datasets"] = training_inventory(root, state["config"], saved)
-                return enrich_report(directory, state, manifest, result)
+                return study_report(directory, state, manifest, data)
             if state.get("parent") and action == "checkpoint":
                 raise ValueError("Lock the entire recheck to reveal agreement.")
             checkpoint(state, manifest["edges"], data)

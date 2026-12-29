@@ -3,6 +3,7 @@
 import json
 from datetime import datetime, timezone
 
+from py_scripts.lib.model_training.studio_notes import read_notes
 from py_scripts.lib.model_training.studio_splits import counts
 from py_scripts.lib.model_training.studio_reports import RUNS, finalized, locked_sample, reliability
 from py_scripts.lib.model_training.studio_recheck import recheck_result
@@ -87,6 +88,10 @@ def linked_checks(directory):
 def enrich_report(directory, state, manifest, result):
     result.update(evidence(state, manifest))
     result["history"] = history(directory)
+    if not state.get("parent"):
+        annotations = read_notes(directory)
+        for record in result["history"]:
+            record["notes"] = annotations.get(record["sample"], [])
     result["checks"] = linked_checks(directory)
     return result
 

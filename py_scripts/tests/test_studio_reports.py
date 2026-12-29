@@ -147,6 +147,30 @@ class ReportsTest(unittest.TestCase):
         self.assertEqual(len(self.request("report", run=run)["models"]), 1)
         self.assertEqual(compare.call_count, 2)
 
+    def test_iteration_notes_are_study_and_comparison_specific(self):
+        self.finish_first_batch()
+        folder = self.root / "model_training/human_reviews/studio-v1" / self.state["id"]
+        run = "cp13-round3-001-control"
+        for key in ("a"*64, "b"*64):
+            studio.write(folder / f"comparison-{key}.json", dict(
+                run=run, sample=key, cutoff=.1, created="2026-12-29", machine=dict(n=10, kappa=.4)))
+        original = {p:p.read_bytes() for p in folder.glob("*.json")}
+        payload = dict(sample="a"*64, text="First observation", count=0)
+        self.assertEqual(self.request("note", **payload)["notes"][0]["text"], payload["text"])
+        with self.assertRaisesRegex(ValueError, "Notes changed"):
+            self.request("note", **payload)
+        for change in (dict(text=" "), dict(text="x"*4001), dict(sample="../review"), dict(sample="f"*64)):
+            with self.assertRaises(ValueError):
+                self.request("note", **dict(payload, count=1, **change))
+        self.request("note", **dict(payload, count=1, text="Follow-up"))
+        notes = {r["sample"]:r["notes"] for r in self.request("report")["history"]}
+        self.assertEqual([n["text"] for n in notes["a"*64]], ["First observation", "Follow-up"])
+        self.assertEqual(notes["b"*64], [])
+        self.assertEqual(original, {p:p.read_bytes() for p in original})
+        other = studio.process(dict(action="create", config=self.state["config"]))
+        with self.assertRaisesRegex(ValueError, "unavailable"):
+            studio.process(dict(action="note", id=other["id"], revision=0, **payload))
+
     def test_training_sources_and_split_isolation(self):
         from py_scripts.lib.model_training.studio_training import summarize
 

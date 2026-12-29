@@ -405,6 +405,16 @@ ID and current revision. Studio keeps these actions separate from publication.
   and known held-out streams are excluded. Matching is scoped to Studio and
   the frozen split. Check earlier work separately for previous exposure.
   Combined mode shows each stage separately. No labels are published or fitted.
+- `note` appends an observation to a saved model comparison. Send the
+  study ID and revision, the exact comparison `sample` key from report
+  history, the current note `count` and `text` of up to 4,000 characters.
+  `studio_notes.py` verifies the comparison inside the study lock and
+  atomically replaces `iteration-notes.json` in the same study directory.
+  Entries retain UTC timestamps. The key includes the run variant and
+  ordered reference decisions, so a different comparison has its own notes.
+  Stale saves fail. Keep the draft, reload history and check before retrying.
+  No review revisions, model outputs or CT jobs change. Back up the entire
+  study folder when moving these notes. Verify with `test_studio_reports.py`.
 - `checkpoint` locks one zero-based batch after every answer is binary.
   It permanently protects those answers, including the first four imported
   batches, without closing the remaining queue. The original full lock still
