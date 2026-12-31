@@ -58,7 +58,8 @@ class EncoderTest(unittest.TestCase):
 
     @patch.object(encoder, "worker_command", return_value=["ssh"])
     @patch.object(encoder.subprocess, "Popen")
-    def test_remote_protocol(self, popen, command):
+    @patch.object(encoder, "ensure_nlp_ready")
+    def test_remote_protocol(self, ready, popen, command):
         run = "cp13-studio-bert-"+"1"*20
         job = dict(run=run, settings=dict(epochs=2))
         child = popen.return_value.__enter__.return_value
@@ -68,6 +69,12 @@ class EncoderTest(unittest.TestCase):
             folder = Path(tmp)
             write(folder/(run+".inputs.json"), job)
             receipt = folder/(run+".verified.json")
+            ready.side_effect = RuntimeError("unreachable")
+            with self.assertRaisesRegex(ValueError, "Training did not start"):
+                encoder.train(folder, job, progress.append, write)
+            popen.assert_not_called()
+            ready.assert_called_once_with([], encoder.PVE_NODE, "106", encoder.CONTAINER)
+            ready.side_effect = None
             child.stdout = ["busy\n"]
             with self.assertRaisesRegex(ValueError, "CUDA"):
                 encoder.train(folder, job, progress.append, write)
@@ -75,7 +82,7 @@ class EncoderTest(unittest.TestCase):
             child.stdout = ["epoch 1\n","reload\n","verified "+run+"\n"]
             encoder.train(folder, job, progress.append, write)
             self.assertEqual(json.loads(receipt.read_text())["run"], run)
-            self.assertIn("Epoch 1 of 2", progress[0])
+            self.assertTrue(any("Epoch 1 of 2" in line for line in progress))
             source = command.call_args.kwargs["python_source"]
             self.assertIn("training_weight", source)
             self.assertTrue(command.call_args.kwargs["verify_store"])

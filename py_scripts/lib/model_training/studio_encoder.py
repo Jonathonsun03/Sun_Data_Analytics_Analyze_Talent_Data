@@ -7,7 +7,7 @@ import re
 import subprocess
 
 from py_scripts.lib.model_training import studio_encoder_worker as worker
-from py_scripts.lib.model_training.nlp_remote import worker_command
+from py_scripts.lib.model_training.nlp_remote import CONTAINER, CONTAINER_ID, PVE_NODE, ensure_nlp_ready, worker_command
 from py_scripts.lib.model_training.studio_sample import frozen_rubric
 from py_scripts.lib.model_training.studio_sampling import freeze_sample
 from py_scripts.lib.model_training.studio_training import frozen_inventory, human_inventory
@@ -105,6 +105,12 @@ def train(directory, job, progress, write):
     source = dispatch_source()
     payload["source_hash"] = hashlib.sha256(source.encode()).hexdigest()
     command = worker_command([], verify_store=True, python_source=source)
+    progress("Connecting to the NLP host and waiting for CT 106. Waking the host if needed.")
+    try:
+        ensure_nlp_ready(command[:-1], PVE_NODE, CONTAINER_ID, CONTAINER)
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
+        raise ValueError("NLP host or CT 106 unavailable. Check hardware status and Wake-on-LAN. Training did not start.") from exc
+    progress("CT 106 connected. Checking GPU, storage and checkpoint.")
     verified = False
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL, text=True) as child:
