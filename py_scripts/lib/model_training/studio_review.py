@@ -118,6 +118,10 @@ def display(directory, state, position=None):
                            and state["config"]["dataset"].get("source") == "cp13"
                            and bool(state["config"]["dataset"].get("checksum"))
                            and state["config"]["rubric"] == frozen_rubric())
+    if state.get("benchmark") and not state.get("parent"):
+        from py_scripts.lib.model_training.studio_splits import positions
+        primary, _, _ = locked_sample(state, sample_data)
+        state["lockedTraining"] = len(positions(state, sample_data, primary, "train"))
     state.update(edges=edges, start=start, cursor=position)
     state["rows"] = [
         dict(text=item["text"], speaker=item["speaker"], timecode=item["timecode"],
