@@ -39,6 +39,7 @@ class StudioJobsTest(unittest.TestCase):
             process = Mock(side_effect=[{}, dict(models=[model])])
             jobs.execute(key, self.fd, process, write)
             self.assertEqual([c.args[0]["action"] for c in process.call_args_list], ["baseline","report"])
+            self.assertTrue(process.call_args_list[-1].kwargs["job_report"])
             self.assertTrue(all(c.args[0]["revision"] == 3 for c in process.call_args_list))
         finally:
             os.close(self.fd)

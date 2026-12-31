@@ -144,7 +144,7 @@ def study_report(directory, state, manifest, data):
     return enrich_report(directory, state, manifest, result)
 
 
-def process(data):
+def process(data, *, job_report=False):
     root = processed_root() / "model_training" / "human_reviews" / "studio-v1"
     action = data["action"]
     if action == "jobs":
@@ -194,6 +194,10 @@ def process(data):
             state["archived"] = data["archived"]
             state["revision"] += 1
         if action in ("report", "checkpoint", "target", "recheck"):
+            # Only the internal comparison may follow edits during training.
+            # Resolve the locked validation set under this study's exclusive lock.
+            if job_report and action == "report":
+                data = dict(data, revision=state["revision"])
             if data.get("revision") != state["revision"]:
                 raise ValueError("Study changed. Reopen it to see the latest decisions.")
             manifest = json.loads((directory / "sample.json").read_text())
@@ -203,7 +207,10 @@ def process(data):
                 child = create_recheck(directory, state, manifest, data["count"], write)
                 return display(child, json.loads((child / "review.json").read_text()))
             if action == "report":
-                return study_report(directory, state, manifest, data)
+                result = study_report(directory, state, manifest, data)
+                if job_report:
+                    result["comparison_revision"] = state["revision"]
+                return result
             if state.get("parent") and action == "checkpoint":
                 raise ValueError("Lock the entire recheck to reveal agreement.")
             checkpoint(state, manifest["edges"], data)

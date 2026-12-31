@@ -107,11 +107,12 @@ def execute(key, fd, process, write):
             study_dir = directory.parent / "studio-v1" / job["study"]
             train(study_dir, job, progress, write)
         record(job, "comparing", "Model verified. Comparing predictions with locked validation decisions.", write)
-        report = process(dict(common, action="report", run=job["run"]))
+        report = process(dict(common, action="report", run=job["run"]), job_report=True)
         model = next((r for r in report["models"] if r["variant"] == job["run"]), None)
         if model is None:
             raise ValueError("No eligible comparison. Check locked validation decisions.")
-        job.update(lines=model["machine"]["n"], kappa=model["machine"]["kappa"])
+        job.update(comparison_revision=report.get("comparison_revision", job["revision"]),
+                   lines=model["machine"]["n"], kappa=model["machine"]["kappa"])
         record(job, "completed", "Validation comparison saved. Open Model evaluation to inspect it.", write)
     except ValueError as error:
         record(job, "failed", str(error), write)

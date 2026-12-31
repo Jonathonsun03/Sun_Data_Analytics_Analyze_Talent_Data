@@ -80,6 +80,12 @@ class StudioTests(unittest.TestCase):
                 studio.process(dict(action="lock", id=key, revision=1))
             for i in range(11):
                 studio.process(dict(decision, index=i, value="0", revision=i+1))
+            stale = dict(action="report", id=key, revision=0, job_report=True)
+            with self.assertRaisesRegex(ValueError, "Study changed"):
+                studio.process(stale)
+            with patch.object(studio, "study_report", return_value={}) as report:
+                self.assertEqual(studio.process(stale, job_report=True)["comparison_revision"], 12)
+                self.assertEqual(report.call_args.args[-1]["revision"], 12)
             locked = studio.process(dict(action="lock", id=key, revision=12))
             self.assertEqual(locked["results"]["pairs"], 1)
             with self.assertRaises(ValueError):
