@@ -89,18 +89,29 @@ def summarize(groups, source, decisions, protected, labels, totals):
     training = {v for v, group in groups.items() if group == "train"}
     eligible = training - protected
     human, automated = Counter(), Counter()
+    per_video = defaultdict(Counter)
     conflicts = 0
     for (origin, video, _), values in decisions.items():
         if origin == source and video in eligible:
             if len(values) == 1:
                 human.update(values)
+                per_video[video].update(values)
             else:
                 conflicts += 1
     for video in eligible:
         automated.update(labels.get(video, {}))
     sizes = [sum(group == split for group in groups.values()) for split in SPLITS]
     rows = [sum(totals[v] for v in groups if groups[v] == split) for split in SPLITS] if totals is not None else None
-    return dict(streams=sizes, rows=rows, conflicts=conflicts, excluded=len(training - eligible),
+    coverage = {}
+    for video, role in groups.items():
+        info = dict(messages=totals[video] if totals is not None else None)
+        if role == "train":
+            archive = labels.get(video, Counter()) if video in eligible else Counter()
+            info.update(protected=video in protected,
+                        human=dict(yes=per_video[video][1], no=per_video[video][0]),
+                        automated=dict(yes=archive.get(1, 0), no=archive.get(0, 0)))
+        coverage[video] = info
+    return dict(coverage=coverage, streams=sizes, rows=rows, conflicts=conflicts, excluded=len(training - eligible),
                 human=dict(yes=human[1], no=human[0]), automated=dict(yes=automated[1], no=automated[0]))
 
 

@@ -147,6 +147,29 @@ class ReportsTest(unittest.TestCase):
         self.assertEqual(len(self.request("report", run=run)["models"]), 1)
         self.assertEqual(compare.call_count, 2)
 
+    @patch("py_scripts.lib.model_training.studio_reports.frozen_rubric")
+    @patch("py_scripts.lib.model_training.studio_review.frozen_rubric")
+    @patch("py_scripts.lib.model_training.review_compare.compare_locked")
+    def test_latest_uses_verified_training_order(self, compare, rubric, published):
+        config = dict(self.state["config"], split="validation",
+                      dataset=dict(source="cp13", checksum="test"))
+        rubric.return_value = published.return_value = config["rubric"]
+        self.state = studio.process(dict(action="create", config=config))
+        self.finish_first_batch()
+        folder = self.root / "model_training/human_reviews/studio-v1" / self.state["id"]
+        compare.side_effect = lambda digest, labels, run, cutoff, groups: dict(
+            run=run, cutoff=.1, machine=dict(n=len(labels), kappa=.4))
+        self.assertEqual(self.request("report", run="latest")["resolvedRun"], "cp13-round4-large-002")
+        older, newer, pending = ["cp13-studio-bert-" + n*20 for n in "123"]
+        for run in (newer, older):
+            studio.write(folder / (run+".verified.json"), dict(run=run, settings={}))
+        studio.write(folder / (pending+".inputs.json"), dict(run=pending))
+        self.assertEqual(self.request("report", run="latest")["resolvedRun"], newer)
+        self.request("report", run=older)
+        self.assertEqual(self.request("report", run="latest")["resolvedRun"], newer)
+        self.assertEqual([call.args[2] for call in compare.call_args_list],
+                         ["cp13-round4-large-002", newer, older])
+
     def test_iteration_notes_are_study_and_comparison_specific(self):
         self.finish_first_batch()
         folder = self.root / "model_training/human_reviews/studio-v1" / self.state["id"]

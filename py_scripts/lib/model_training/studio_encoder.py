@@ -9,6 +9,7 @@ import subprocess
 from py_scripts.lib.model_training import studio_encoder_worker as worker
 from py_scripts.lib.model_training.nlp_remote import worker_command
 from py_scripts.lib.model_training.studio_sample import frozen_rubric
+from py_scripts.lib.model_training.studio_sampling import freeze_sample
 from py_scripts.lib.model_training.studio_training import frozen_inventory, human_inventory
 
 CONFIRM = "cp13-studio-modernbert-base"
@@ -46,6 +47,8 @@ def settings_for(state, data):
             settings["cutoff"] = float(raw["cutoff"])
             if not 0 <= settings["cutoff"] <= 1:
                 raise ValueError()
+        if "sample" in raw:
+            settings["sample"] = raw["sample"]
         return settings
     except (KeyError, TypeError, ValueError, OverflowError) as exc:
         raise ValueError("Check learning rate, cutoff, seed, epochs (1–10) and token length (8–512).") from exc
@@ -63,7 +66,9 @@ def prepare(directory, state, settings, run, write):
                   and len(values) == 1}
         if set(labels.values()) != {0, 1}:
             raise ValueError("Lock both Yes and No training decisions for CP13 before training.")
-    elif any(v in protected for v, role in frozen.items() if role == "train"):
+    if "sample" in settings:
+        labels = freeze_sample(settings, frozen, protected, labels)
+    elif settings["source"] == "automated" and any(v in protected for v, role in frozen.items() if role == "train"):
         raise ValueError("Training streams overlap protected studies. Review dataset assignments.")
     payload = dict(settings=settings, run=run, digest=digest, labels=labels,
                    labels_hash=hashlib.sha256(json.dumps(labels, sort_keys=True).encode()).hexdigest())

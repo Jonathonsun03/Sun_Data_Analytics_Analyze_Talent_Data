@@ -137,8 +137,14 @@ def report(directory, state, sample, data, write):
         run = iteration["run"]
         if re.fullmatch(r"cp13-studio-bert-[0-9]{20}", run) and path.name == run + ".verified.json":
             result["iterations"][run] = iteration["settings"]
+    # Run IDs end in a fixed-width UTC submission timestamp. A new comparison
+    # of an older classifier must never change the default training iteration.
+    requested = data.get("run")
+    if requested == "latest":
+        requested = max(result["iterations"], default="cp13-round4-large-002")
+        result["resolvedRun"] = requested
     for run in [*RUNS, *result["iterations"]]:
-        saved = comparison(directory, config, labels, run, data.get("run") == run, write, groups)
+        saved = comparison(directory, config, labels, run, requested == run, write, groups)
         if saved:
             result["models"].append(dict(saved, variant=run, training=training_info(saved)))
     result["models"].sort(key=lambda model: model["created"], reverse=True)

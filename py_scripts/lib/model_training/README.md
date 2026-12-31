@@ -400,6 +400,25 @@ and a second opening of the comparison before relying on a live run.
 Run `.venv/bin/python -m unittest py_scripts.tests.test_studio_encoder`
 for isolated tests without GPU use.
 
+### Select messages for a Studio iteration
+
+The optional `settings.sample` contains stream ID arrays for `train`,
+`validation` and `test` and integer training counts `yes` and `no`.
+`studio_sampling.py` verifies the frozen roles, protected streams and
+available labels. It ranks unique training IDs by the SHA-256 of
+`seed:item_id` within each class and takes the requested counts without
+replacement. The snapshot stores the exact selected IDs and labels even
+for an automated sample. The CT worker checks role membership, counts and
+archived values before fitting. Balanced loss weights use the selected
+sample. Older jobs without a plan retain their full-pool behavior.
+
+Only the selected validation streams inform automatic cutoff and epoch
+selection. After reload the model predicts across the complete validation
+group so previous and new models can be compared on the same locked human
+decisions. Test IDs record a prospective evaluation plan only. All test
+streams remain reserved. No test outcomes enter this operation.
+Run `.venv/bin/python -m unittest py_scripts.tests.test_studio_sampling`.
+
 ### Studio CPU baseline on CT 106
 
 The local Model Training tab supports one real fixed run for the original
@@ -497,6 +516,11 @@ with the updated revision. A human-only report skips model access. New
 comparisons include CT-computed batch metrics alongside cumulative metrics.
 Existing snapshots stay unchanged. Their model training counts are shown
 only for previously verified manifest checksums.
+
+Review Desk sends `run=latest` for its optional lock-and-evaluate action.
+The report resolves this to the newest verified ModernBERT run in this
+study, falling back to Round 4 at its manifest cutoff. Manual comparisons
+in Model Evaluation leave this choice unchanged.
 
 Round 3 uses probability and the manifest threshold. Round 4 uses
 diagnostic_probability. Its manifest threshold is 0.11. The separate

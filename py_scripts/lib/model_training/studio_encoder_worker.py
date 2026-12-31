@@ -10,6 +10,9 @@ def fit_encoder(request, train, valid, checkpoint, model_dir):
 
     settings = request["settings"]
     encoder.MAX_LENGTH = settings["length"]
+    tuning = valid
+    if "sample" in settings:
+        tuning = valid.loc[valid.video_id.isin(settings["sample"]["validation"])]
     set_seed(settings["seed"])
     model, tokenizer, device, torch = encoder.load_modernbert(checkpoint)
     optimizer = torch.optim.AdamW(model.parameters(), lr=settings["rate"])
@@ -21,11 +24,11 @@ def fit_encoder(request, train, valid, checkpoint, model_dir):
         print(f"epoch {epoch}", flush=True)
         shuffled = train.sample(frac=1, random_state=(settings["seed"] + epoch - 1) % 2**32)
         train_epoch(model, tokenizer, optimizer, shuffled, 1, device, torch, "prior4")
-        scores = np.asarray(encoder.predict_probabilities(model, tokenizer, valid, 1, device, torch, "prior4"))
+        scores = np.asarray(encoder.predict_probabilities(model, tokenizer, tuning, 1, device, torch, "prior4"))
         cutoff = settings["cutoff"]
         if cutoff is None:
-            cutoff = float(threshold_for_kappa(valid.archived_label, scores))
-        metric = compare(valid.archived_label, (scores >= cutoff).astype(int))
+            cutoff = float(threshold_for_kappa(tuning.archived_label, scores))
+        metric = compare(tuning.archived_label, (scores >= cutoff).astype(int))
         history.append(dict(epoch=epoch, cutoff=cutoff, kappa=metric["kappa"]))
         if not settings["patience"] or metric["kappa"] > best:
             best, chosen, selected = metric["kappa"], epoch, scores
@@ -40,8 +43,9 @@ def fit_encoder(request, train, valid, checkpoint, model_dir):
     model, tokenizer, device, torch = encoder.load_modernbert(model_dir)
     restored = np.asarray(encoder.predict_probabilities(model, tokenizer, valid, 1, device, torch, "prior4"))
     threshold = history[chosen-1]["cutoff"]
-    if not np.allclose(selected, restored, rtol=0, atol=1e-5) or not np.array_equal(
-        selected >= threshold, restored >= threshold
+    check = restored[valid.index.isin(tuning.index)]
+    if not np.allclose(selected, check, rtol=0, atol=1e-5) or not np.array_equal(
+        selected >= threshold, check >= threshold
     ):
         raise RuntimeError("Reload mismatch")
     return restored, dict(epoch=chosen, history=history, rule="Archived validation", **settings)
@@ -110,12 +114,23 @@ def encoder_rows(rows, request):
         raise ValueError("Invalid frozen split")
     train = rows.loc[rows.split.eq("train")].copy()
     valid = rows.loc[rows.split.eq("validation")].copy()
-    if request["settings"]["source"] == "human":
+    plan = request["settings"].get("sample")
+    if plan:
+        for role in ("train", "validation", "test"):
+            if not plan[role] or not set(plan[role]) <= set(rows.loc[rows.split.eq(role), "video_id"]):
+                raise ValueError("Stream outside assigned group")
+        train = train.loc[train.video_id.isin(plan["train"])].copy()
+    if plan or request["settings"]["source"] == "human":
         labels = request["labels"]
         train = train.loc[train.item_id.isin(labels)].copy()
         if len(train) != len(labels):
-            raise ValueError("Human labels outside training split")
-        train["archived_label"] = train.item_id.map(labels)
+            raise ValueError("Labels outside training split")
+        chosen = train.item_id.map(labels)
+        if plan and (chosen.sum() != plan["yes"] or len(chosen)-chosen.sum() != plan["no"]):
+            raise ValueError("Training counts changed")
+        if request["settings"]["source"] == "automated" and not chosen.eq(train.archived_label).all():
+            raise ValueError("Archived labels changed")
+        train["archived_label"] = chosen
     if set(train.archived_label) != {0, 1} or set(valid.archived_label) != {0, 1}:
         raise ValueError("Both classes required")
     if request["settings"]["speaker"] == "Enabled":
