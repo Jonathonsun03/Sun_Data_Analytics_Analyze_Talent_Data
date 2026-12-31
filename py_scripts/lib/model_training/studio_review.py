@@ -37,6 +37,7 @@ def create(root, config):
                            ("seed", 0, 4294967295)]:
         if type(config[key]) is not int or not low <= config[key] <= high:
             raise ValueError("Invalid study settings.")
+    config.setdefault("batches", 1)
     if type(config["batches"]) is not int or config["batches"] < 1:
         raise ValueError("Choose at least one batch.")
     if config["window"] not in (4, 8, 12, 20) or not config["name"].strip():
@@ -118,7 +119,7 @@ def display(directory, state, position=None):
                            and state["config"]["dataset"].get("source") == "cp13"
                            and bool(state["config"]["dataset"].get("checksum"))
                            and state["config"]["rubric"] == frozen_rubric())
-    if state.get("benchmark") and not state.get("parent"):
+    if state["comparable"] and not state.get("parent"):
         from py_scripts.lib.model_training.studio_splits import positions
         primary, _, _ = locked_sample(state, sample_data)
         state["lockedTraining"] = len(positions(state, sample_data, primary, "train"))
@@ -148,6 +149,63 @@ def study_report(directory, state, manifest, data):
     return enrich_report(directory, state, manifest, result)
 
 
+def finish_append(directory, transaction):
+    # Replayable under the study lock if the processor stops between writes.
+    write(directory / "sample.json", transaction["manifest"])
+    write(directory / "review.json", transaction["state"])
+    (directory / ".append.json").unlink()
+
+
+def append_batch(directory, state, data):
+    if (state.get("parent") or state.get("archived")
+            or data.get("revision") != state["revision"]):
+        raise ValueError("Study closed or changed. Reopen an active original study.")
+    size = data.get("size")
+    if type(size) is not int or not 10 <= size <= 100:
+        raise ValueError("Choose 10 to 100 unique messages.")
+    if state["locked"]:
+        if data.get("continueLocked") is not True:
+            raise ValueError("Confirm continuation of the locked study.")
+        for answer in state["answers"]:
+            answer["locked"] = True
+        state["locked"] = False
+    if not all(a and a.get("locked") for a in state["answers"]):
+        raise ValueError("Finish and lock the existing batches first.")
+    config = state["config"]
+    manifest = json.loads((directory / "sample.json").read_text())
+    order = manifest["order"]
+    edges = manifest.setdefault("edges", batch_edges(order, config["size"]))
+    if "items" in manifest or len(order) != len(state["answers"]):
+        raise ValueError("This legacy sample cannot be extended safely.")
+    seen = set()
+    for index in range(len(edges)):
+        rows = json.loads((directory / f"batch-{index}.json").read_text())
+        seen.update((row["video"], row["id"]) for row in rows)
+    offset = len(seen)
+    if set(order) != set(range(offset)):
+        raise ValueError("Inconsistent sample identities. No messages added.")
+    draw_config = dict(config, size=size, batches=1, seed=config["seed"] + offset)
+    items, channels = sample(draw_config, seen=seen)
+    if not items:
+        raise ValueError("All eligible messages have been coded. Your batches are saved.")
+    local = schedule(len(items), config["repeat"], draw_config["seed"])
+    fresh = queue_manifest(config, items, local, [len(local)])
+    if "roles" in fresh:
+        manifest["roles"].extend(fresh["roles"])
+    state["cursor"] = len(order)
+    order.extend(offset + i for i in local)
+    state["answers"].extend([None] * len(local))
+    state["channels"] = sorted(set(map(tuple, state["channels"])).union(map(tuple, channels)))
+    state["revision"] += 1
+    state["updated"] = datetime.now(timezone.utc).isoformat()
+    write(directory / f"batch-{len(edges)}.json", [items[i] for i in local])
+    edges.append(len(order))
+    config.update(size=size, batches=len(edges))
+    transaction = dict(manifest=manifest, state=state)
+    write(directory / ".append.json", transaction)
+    finish_append(directory, transaction)
+
+
 def process(data, *, job_report=False):
     root = processed_root() / "model_training" / "human_reviews" / "studio-v1"
     action = data["action"]
@@ -164,16 +222,21 @@ def process(data, *, job_report=False):
         return {"published": frozen_rubric(), "studies": studies}
     if action == "create":
         directory = create(root, data["config"])
-    elif action in ("enqueue", "note", "baseline", "open", "save", "lock", "checkpoint", "target", "report", "recheck", "archive", "criteria") and re.fullmatch("[a-f0-9]{32}", data["id"]):
+    elif action in ("append", "enqueue", "note", "baseline", "open", "save", "lock", "checkpoint", "target", "report", "recheck", "archive", "criteria") and re.fullmatch("[a-f0-9]{32}", data["id"]):
         directory = root / data["id"]
     else:
         raise ValueError("Unknown study request.")
     with (directory / ".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        pending_file = directory / ".append.json"
+        if pending_file.exists():
+            finish_append(directory, json.loads(pending_file.read_text()))
         path = directory / "review.json"
         state = json.loads(path.read_text())
         for code, channel in state["channels"]:
             require_allowed(code, channel)
+        if action == "append":
+            append_batch(directory, state, data)
         if action == "enqueue":
             from py_scripts.lib.model_training.studio_jobs import submit
             if data.get("confirm") != "cp13-studio-tfidf-001":
@@ -221,7 +284,7 @@ def process(data, *, job_report=False):
             if action == "checkpoint" and data.get("advance"):
                 end = manifest["edges"][data["batch"]]
                 pending = [i for i, a in enumerate(state["answers"]) if not a or not a.get("locked")]
-                state["cursor"] = next((i for i in pending if i >= end), pending[0] if pending else 0)
+                state["cursor"] = next((i for i in pending if i >= end), pending[0] if pending else end - 1)
         if action in ("save", "lock"):
             change(state, data)
         if action in ("save", "lock", "archive", "checkpoint", "target", "criteria"):

@@ -70,14 +70,18 @@ def frozen_rows(config):
         raise ValueError("This saved subset does not match the selected study group.")
 
 
-def sample_frozen(config, rng):
+def sample_frozen(config, rng, seen):
     from py_scripts.lib.model_training.nlp_remote import study_fingerprint
 
     config["dataset"]["study"] = frozen_path().name
     config["dataset"]["checksum"] = study_fingerprint(frozen_path())
     groups = defaultdict(list)
     for row in frozen_rows(config):
+        if (row["video_id"], row["item_id"]) in seen:
+            continue
         groups[row["talent_code"] if config["balanced"] else "all"].append(row)
+    if not groups and seen:
+        return []
     count = requested_count(config, sum(map(len, groups.values())))
     chosen = draw(groups, count, rng)
     history = archived_rows(sorted({r["pipeline_run_id"] for r in chosen}),
@@ -91,7 +95,7 @@ def clock(seconds):
     return ("-" if seconds < 0 else "") + f"{hours:02}:{remainder//60:02}:{remainder%60:02}"
 
 
-def sample_catalog(con, ids, config, count, rng):
+def sample_catalog(con, ids, config, count, rng, seen=()):
     # Reservoir sampling keeps at most count contexts per stratum in memory.
     groups, totals = defaultdict(list), defaultdict(int)
     query = load_sql_query("unified_db", "qualitative", "studio_conversation.sql")
@@ -104,7 +108,7 @@ def sample_catalog(con, ids, config, count, rng):
                 prior.clear()
                 last = video
             part = dict(source=source, timecode=clock(seconds), speaker=speaker, text=body)
-            if source == "chat":
+            if source == "chat" and (video, key) not in seen:
                 group = talent if config["balanced"] else "all"
                 totals[group] += 1
                 pool = groups[group]
@@ -116,10 +120,10 @@ def sample_catalog(con, ids, config, count, rng):
                     else:
                         pool[pos] = item
             prior.append(part)
-    return draw(groups, count, rng)
+    return draw(groups, min(count, sum(totals.values())), rng)
 
 
-def sample(config, *, count_only=False):
+def sample(config, *, count_only=False, seen=()):
     dataset = config["dataset"]
     rng = random.Random(config.get("seed"))
     if config["split"] not in (*REVIEW, "mixed"):
@@ -128,7 +132,12 @@ def sample(config, *, count_only=False):
     if frozen:
         if count_only:
             return sum(1 for _ in frozen_rows(config))
-        items = sample_frozen(config, rng)
+        checksum = dataset.get("checksum")
+        items = sample_frozen(config, rng, seen)
+        if seen and checksum != dataset["checksum"]:
+            raise ValueError("The frozen source changed. Keep this study separate.")
+        if not items:
+            return [], []
         ids = sorted({item["video"] for item in items})
     else:
         assignments = catalog_roles(dataset)
@@ -156,7 +165,8 @@ def sample(config, *, count_only=False):
             ).fetchone()[0]
             if count_only:
                 return available
-            items = sample_catalog(con, ids, config, requested_count(config, available), rng)
+            count = config["size"] if seen else requested_count(config, available)
+            items = sample_catalog(con, ids, config, count, rng, seen)
     for item in items:
         if not frozen:
             item["role"] = assignments[item["video"]]
