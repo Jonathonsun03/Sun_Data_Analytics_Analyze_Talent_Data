@@ -15,7 +15,7 @@ from py_scripts.lib.model_training.studio_reliability import schedule
 from py_scripts.lib.model_training.studio_recheck import create_recheck, recheck_result
 from py_scripts.lib.model_training.studio_reports import checkpoint, locked_sample, reliability, report
 from py_scripts.lib.model_training.studio_library import library
-from py_scripts.lib.model_training.studio_training import training_inventory
+from py_scripts.lib.model_training.studio_training import study_examples, training_inventory
 from py_scripts.lib.model_training.studio_progress import enrich_report, set_criteria, study_summary
 from py_scripts.lib.model_training.studio_sample import frozen_rubric, sample
 from py_scripts.lib.talent_lifecycle.policy import require_allowed
@@ -146,6 +146,14 @@ def study_report(directory, state, manifest, data):
     if data.get("training"):
         saved = library(root.parent / "studio-library-v1", {}, write)
         result["datasets"] = training_inventory(root, state["config"], saved)
+        if not state.get("parent") and not result["datasets"][0]["compatible"]:
+            examples = study_examples(directory, state, manifest, result["datasets"][0])
+            result["studyLabels"] = {
+                role: dict(n=len(rows), yes=sum(label for _, label in rows))
+                for role, rows in examples.items()
+            }
+    aliases = directory / "model-names.json"
+    result["aliases"] = json.loads(aliases.read_text()) if aliases.exists() else {}
     return enrich_report(directory, state, manifest, result)
 
 
@@ -222,7 +230,7 @@ def process(data, *, job_report=False):
         return {"published": frozen_rubric(), "studies": studies}
     if action == "create":
         directory = create(root, data["config"])
-    elif action in ("append", "enqueue", "note", "baseline", "open", "save", "lock", "checkpoint", "target", "report", "recheck", "archive", "criteria") and re.fullmatch("[a-f0-9]{32}", data["id"]):
+    elif action in ("nameModel", "append", "enqueue", "note", "baseline", "open", "save", "lock", "checkpoint", "target", "report", "recheck", "archive", "criteria") and re.fullmatch("[a-f0-9]{32}", data["id"]):
         directory = root / data["id"]
     else:
         raise ValueError("Unknown study request.")
@@ -235,15 +243,39 @@ def process(data, *, job_report=False):
         state = json.loads(path.read_text())
         for code, channel in state["channels"]:
             require_allowed(code, channel)
+        if action == "nameModel":
+            from py_scripts.lib.model_training.studio_reports import RUNS
+            run, name = data.get("run"), data.get("name")
+            if state.get("parent") or state["revision"] != data.get("revision"):
+                raise ValueError("Reopen the study before naming a model.")
+            if not isinstance(name, str) or len(name) > 64 or not isinstance(run, str):
+                raise ValueError("Use up to 64 characters for the model name.")
+            if run in RUNS:
+                from py_scripts.lib.model_training.studio_progress import history
+                if not any(row["variant"] == run for row in history(directory)):
+                    raise ValueError("Choose a saved model.")
+            elif not (re.fullmatch(r"cp13-studio-bert-[0-9]{20}", run)
+                      and (directory / (run + ".verified.json")).is_file()):
+                raise ValueError("Choose a verified model.")
+            path = directory / "model-names.json"
+            names = json.loads(path.read_text()) if path.exists() else {}
+            if names.get(run, "") != data.get("previous"):
+                raise ValueError("Name changed. Reopen the study to refresh.")
+            if name.strip():
+                names[run] = name.strip()
+            else:
+                names.pop(run, None)
+            write(path, names)
+            return dict(aliases=names)
         if action == "append":
             append_batch(directory, state, data)
         if action == "enqueue":
             from py_scripts.lib.model_training.studio_jobs import submit
-            if data.get("confirm") != "cp13-studio-tfidf-001":
+            if data.get("confirm") != "cp13-studio-tfidf-001" or state["config"]["split"] == "mixed":
                 manifest = json.loads((directory / "sample.json").read_text())
                 manifest.setdefault("edges", batch_edges(manifest["order"], state["config"]["size"]))
                 if not report(directory, state, manifest, {}, write)["eligible"]:
-                    raise ValueError("Lock validation decisions before starting ModernBERT.")
+                    raise ValueError("Lock validation decisions before training.")
             return submit(state, data, write)
         if action == "note":
             return append_note(directory, state, data, write)

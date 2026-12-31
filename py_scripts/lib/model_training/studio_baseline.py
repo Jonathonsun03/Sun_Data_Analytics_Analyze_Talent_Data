@@ -108,10 +108,10 @@ def worker():
 def validate_baseline(state, request):
     config = state["config"]
     dataset = config.get("dataset", {})
-    if (state.get("parent") or config["split"] != "validation" or dataset.get("source") != "cp13"
+    if (state.get("parent") or config["split"] not in ("validation", "mixed") or dataset.get("source") != "cp13"
             or dataset.get("ids") or config["rubric"] != frozen_rubric()
             or request.get("confirm") != RUN_ID or request.get("revision") != state["revision"]):
-        raise ValueError("Open the original frozen CP13 validation study and confirm the fixed CPU run.")
+        raise ValueError("Open the full frozen CP13 study with validation decisions and confirm the fixed CPU run.")
     return dataset
 
 

@@ -128,3 +128,27 @@ def training_inventory(root, config, library):
                          protected, archived, totals if valid else None)
         results.append(dict(info, members=groups, key=key, name=name, source=source, compatible=matches and valid))
     return results
+
+
+def study_examples(directory, state, manifest, dataset):
+    """Return locked first decisions for this study only, grouped by stream role."""
+    examples = {"train": [], "validation": []}
+    if state.get("parent"):
+        return examples
+    primary, _, _ = locked_sample(state, manifest)
+    rows = selected_rows(directory, manifest, primary)
+    seen = set()
+    for role in examples:
+        for i in positions(state, manifest, primary, role):
+            row = rows[i]
+            video = row.get("video")
+            if dataset["members"].get(video) != role:
+                raise ValueError("Saved stream assignments disagree with the study dataset.")
+            if role == "train" and dataset["coverage"][video]["protected"]:
+                continue
+            key = (video, row["id"])
+            if key in seen:
+                raise ValueError("Duplicate source message in the study.")
+            seen.add(key)
+            examples[role].append((row, int(state["answers"][i]["value"])))
+    return examples
