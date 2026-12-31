@@ -26,12 +26,12 @@ def settings_for(state, data):
     raw = data.get("settings")
     if not isinstance(raw, dict):
         raise ValueError("Missing ModernBERT settings.")
-    choices = dict(base=["ModernBERT-base"], source=["human", "automated"], speaker=["Enabled", "Disabled"],
+    choices = dict(base=["ModernBERT-base"], source=["human", "automated", "combined"], speaker=["Enabled", "Disabled"],
                    weight=["Balanced", "None"], context=["4"], batchSize=["1"],
                    stop=["Disabled", "After 2 epochs without improvement"],
                    threshold=["Calibrate κ on validation", "Fixed probability"])
     if any(raw.get(k) not in values for k, values in choices.items()):
-        raise ValueError("Use ModernBERT-base, four prior rows, batch size 1 and a single training source.")
+        raise ValueError("Use ModernBERT-base, four prior rows, batch size 1 and a supported training source.")
     try:
         settings = {k:raw[k] for k in choices}
         for key, low, high in (("epochs", 1, 10), ("length", 8, 512), ("seed", 0, 4294967295)):
@@ -55,21 +55,30 @@ def settings_for(state, data):
 
 
 def prepare(directory, state, settings, run, write):
-    frozen, _, _, digest = frozen_inventory()
+    frozen, totals, _, digest = frozen_inventory()
     if state["config"]["dataset"].get("checksum") != digest:
         raise ValueError("Frozen CP13 dataset changed.")
     labels = {}
     decisions, protected = human_inventory(directory.parent, state["config"]["rubric"], digest, frozen)
-    if settings["source"] == "human":
+    if settings["source"] in ("human", "combined"):
         labels = {item: next(iter(values)) for (source, video, item), values in decisions.items()
                   if source == "cp13" and frozen.get(video) == "train" and video not in protected
                   and len(values) == 1}
-        if set(labels.values()) != {0, 1}:
+        if settings["source"] == "combined":
+            if "sample" in settings or not labels:
+                raise ValueError("Combined training needs locked human training labels and the full CP13 dataset.")
+            if any(len(v) > 1 for (src, video, _), v in decisions.items()
+                   if src == "cp13" and frozen.get(video) == "train" and video not in protected):
+                raise ValueError("Resolve conflicting human training decisions before combining labels.")
+        elif set(labels.values()) != {0, 1}:
             raise ValueError("Lock both Yes and No training decisions for CP13 before training.")
     if "sample" in settings:
         labels = freeze_sample(settings, frozen, protected, labels)
-    elif settings["source"] == "automated" and any(v in protected for v, role in frozen.items() if role == "train"):
+    elif settings["source"] != "human" and any(v in protected for v, role in frozen.items() if role == "train"):
         raise ValueError("Training streams overlap protected studies. Review dataset assignments.")
+    settings["humanCount"] = len(labels) if settings["source"] != "automated" else 0
+    settings["rowCount"] = (len(labels) if "sample" in settings or settings["source"] == "human"
+                            else sum(totals[v] for v in frozen if frozen[v] == "train"))
     payload = dict(settings=settings, run=run, digest=digest, labels=labels,
                    labels_hash=hashlib.sha256(json.dumps(labels, sort_keys=True).encode()).hexdigest())
     write(directory / (run + ".inputs.json"), payload)

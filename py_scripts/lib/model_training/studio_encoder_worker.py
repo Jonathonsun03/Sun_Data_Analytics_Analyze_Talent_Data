@@ -120,7 +120,14 @@ def encoder_rows(rows, request):
             if not plan[role] or not set(plan[role]) <= set(rows.loc[rows.split.eq(role), "video_id"]):
                 raise ValueError("Stream outside assigned group")
         train = train.loc[train.video_id.isin(plan["train"])].copy()
-    if plan or request["settings"]["source"] == "human":
+    if request["settings"]["source"] == "combined":
+        labels = request["labels"]
+        if (plan or not labels or not set(labels).issubset(train.item_id)
+                or not set(labels.values()) <= {0, 1}):
+            raise ValueError("Invalid human overrides outside training split")
+        mask = train.item_id.isin(labels)
+        train.loc[mask, "archived_label"] = train.loc[mask, "item_id"].map(labels)
+    elif plan or request["settings"]["source"] == "human":
         labels = request["labels"]
         train = train.loc[train.item_id.isin(labels)].copy()
         if len(train) != len(labels):

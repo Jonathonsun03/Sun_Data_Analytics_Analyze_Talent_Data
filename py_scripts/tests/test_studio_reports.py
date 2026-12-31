@@ -233,3 +233,11 @@ class ReportsTest(unittest.TestCase):
             config["split"] = "validation"
             studio.write(record / "review.json", self.state)
             self.assertEqual(training_inventory(record.parent, config, lib)[0]["human"], dict(yes=0, no=0))
+
+
+class StreamIntervalTests(unittest.TestCase):
+    def test_pairing_and_undefined_intervals(self):
+        from py_scripts.lib.model_training.studio_reports import stream_interval
+        self.assertEqual(stream_interval([0,1]*3, [0,1]*3, list("aabbcc")), [1,1])
+        self.assertIsNone(stream_interval([1,1], [1,1], list("ab")))
+        self.assertIsNone(stream_interval([0,1], [1,0], list("aa")))

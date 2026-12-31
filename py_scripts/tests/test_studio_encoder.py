@@ -28,9 +28,20 @@ class EncoderTest(unittest.TestCase):
         self.assertEqual(result["rate"], 2e-5)
         self.assertIsNone(result["cutoff"])
         for key, value in (("context","8"), ("rate","nan"), ("batchSize","16"), ("epochs","11"),
-                           ("base","/tmp"), ("source","combined"), ("length","8192")):
+                           ("base","/tmp"), ("source","unknown"), ("length","8192")):
             with self.assertRaises(ValueError):
                 encoder.settings_for(self.state, dict(data, settings=dict(self.raw, **{key:value})))
+
+    def test_combined_replaces_only_training_labels(self):
+        rows = pd.DataFrame([dict(item_id=str(i), video_id=split, split=split, archived_label=i%2)
+                             for i,split in enumerate(["train"]*4+["validation"]*2+["test"])])
+        request = dict(settings=dict(self.raw, source="combined", speaker="Disabled"), labels={"0":1})
+        train, valid = encoder_rows(rows, request)
+        self.assertEqual(train.archived_label.tolist(), [1,1,0,1])
+        self.assertEqual(valid.archived_label.tolist(), [0,1])
+        for key in ("4","6"):
+            with self.assertRaises(ValueError):
+                encoder_rows(rows, dict(request, labels={key:1}))
 
     def test_human_labels_and_reserved_exclusion(self):
         rows = pd.DataFrame([dict(item_id=str(i), video_id=split, split=split, archived_label=i%2,

@@ -109,6 +109,29 @@ def comparison(directory, config, labels, run, evaluate, write, groups=None):
     return result
 
 
+def stream_interval(truth, predictions, videos):
+    """Percentile interval by resampling whole streams with replacement."""
+    from random import Random
+    cells = {}
+    for y, pred, video in zip(truth, predictions, videos, strict=True):
+        cells.setdefault(video, [0]*4)[2*int(y)+int(pred)] += 1
+    if len(cells) < 2:
+        return None
+    rng = Random(13)
+    groups = list(cells.values())
+    scores = []
+    for _ in range(1000):
+        a,b,c,d = map(sum, zip(*rng.choices(groups, k=len(groups))))
+        n = a+b+c+d
+        expected = (a+b)*(a+c)+(c+d)*(b+d)
+        if n*n != expected:
+            scores.append(((a+d)*n-expected)/(n*n-expected))
+    if len(scores) < 950:
+        return None
+    scores.sort()
+    return [scores[int(len(scores)*q)] for q in (.025,.975)]
+
+
 def report(directory, state, sample, data, write):
     config, answers = state["config"], state["answers"]
     primary, pairs, batches = locked_sample(state, sample)
@@ -147,6 +170,17 @@ def report(directory, state, sample, data, write):
         saved = comparison(directory, config, labels, run, requested == run, write, groups)
         if saved:
             result["models"].append(dict(saved, variant=run, training=training_info(saved)))
+    n = sample.get("benchmark")
+    if n:
+        if primary[:n] != list(range(n)):
+            raise ValueError("Fixed validation benchmark is incomplete.")
+        fixed = dict(list(labels.items())[:n])
+        result["progression"] = []
+        for run in sorted(result["iterations"]):
+            saved = comparison(directory, config, fixed, run, requested == run, write, groups[:n])
+            if saved:
+                interval = stream_interval(fixed.values(), saved["model"], [rows[i]["video"] for i in primary[:n]])
+                result["progression"].append(dict(run=run, scores=saved["machine"], interval=interval))
     result["models"].sort(key=lambda model: model["created"], reverse=True)
     return result
 

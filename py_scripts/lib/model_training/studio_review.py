@@ -214,6 +214,10 @@ def process(data, *, job_report=False):
             if state.get("parent") and action == "checkpoint":
                 raise ValueError("Lock the entire recheck to reveal agreement.")
             checkpoint(state, manifest["edges"], data)
+            if action == "checkpoint" and data.get("advance"):
+                end = manifest["edges"][data["batch"]]
+                pending = [i for i, a in enumerate(state["answers"]) if not a or not a.get("locked")]
+                state["cursor"] = next((i for i in pending if i >= end), pending[0] if pending else 0)
         if action in ("save", "lock"):
             change(state, data)
         if action in ("save", "lock", "archive", "checkpoint", "target", "criteria"):
