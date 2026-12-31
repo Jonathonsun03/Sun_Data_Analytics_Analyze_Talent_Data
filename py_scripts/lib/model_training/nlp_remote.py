@@ -55,7 +55,7 @@ def model_store_check(cache_mount):
     )
 
 
-def worker_command(arguments, *, verify_store=False):
+def worker_command(arguments, *, verify_store=False, python_source=None, checkout_root=None):
     load_repo_env()
     host = os.environ.get("INFERENCE_MACHINE_HOST", "192.168.1.161")
     user = os.environ.get("INFERENCE_MACHINE_SSH_USER", "root")
@@ -64,21 +64,24 @@ def worker_command(arguments, *, verify_store=False):
         raise ValueError("Invalid INFERENCE_MACHINE_HOST")
     if not all(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]*", x) for x in (user, worker_user)):
         raise ValueError("Invalid Proxmox or CT 106 SSH user")
-    checkout = Path(os.environ.get("QUALITATIVE_NLP_CODE_ROOT", ""))
+    checkout = Path(checkout_root or os.environ.get("QUALITATIVE_NLP_CODE_ROOT", ""))
     if not checkout.is_absolute():
         raise ValueError("Set QUALITATIVE_NLP_CODE_ROOT to the analytics checkout on CT 106")
     python = checkout / ".venv/bin/python"
     runner = checkout / "py_scripts/run/model_training/cp13.py"
     env = [f"{WORKER_NODE_ENV}={PVE_NODE}"]
+    if os.environ.get("QUALITATIVE_NLP_EXPANDABLE_SEGMENTS") == "1":
+        env.append("PYTORCH_ALLOC_CONF=expandable_segments:True")
     cache_mount = os.environ.get("QUALITATIVE_NLP_CACHE_MOUNT", DEFAULT_CACHE_MOUNT)
     if verify_store:
         env += [
             f"{MODEL_STORE_PROOF_ENV}={MODEL_STORE_UUID}",
             f"QUALITATIVE_NLP_CACHE_MOUNT={cache_mount}",
         ]
+    entry = [str(runner)] if python_source is None else ["-c", python_source, str(checkout)]
     worker = shlex.join([
         "/usr/sbin/runuser", "-u", worker_user, "--", "env", *env,
-        str(python), str(runner), *arguments,
+        str(python), *entry, *arguments,
     ])
     ct_script = verify_hostname(CONTAINER, "CT 106") + f"exec {worker}"
     host_script = (

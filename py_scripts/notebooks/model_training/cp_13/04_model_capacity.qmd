@@ -1,0 +1,112 @@
+---
+title: "CP13 Round 4 · Model capacity"
+jupyter: python3
+execute:
+  enabled: false
+format:
+  html:
+    toc: true
+    embed-resources: true
+---
+
+Does ModernBERT-large reproduce more archived decisions than ModernBERT-base
+under the same training conditions? On December 28, 2026 the small test passed
+and the validation-only fit started. Selection is pending.
+
+CP13 (Affectionate Appraisal and Thanks, `chat_monetary_growth_v1`) applies
+to chat targets only. Thanks or praise directed at a streamer or community
+member qualify. Praise of an object alone falls outside the code. Preceding
+chat and subtitles can clarify who receives the praise. [Rubric and examples](01_baseline_and_context.qmd#what-the-model-should-reproduce)
+
+## Fixed comparison
+
+Use [cp13-v1](../pre_modeling.qmd), SHA-256
+`598349827bcfa0e70933bffe265c29fe1549105d1ec0b679389e0fdcd50ed58f`.
+The audit found no identical target-plus-context inputs across splits.
+The [Round 3 control](03_targeted_training_examples.qmd) is
+`cp13-round3-001-control`. Verify both manifests list the same 12 videos
+(14,519 training targets), seed 13, archived labels, equal weights, prior
+four rows, one epoch, batch size one, 512 tokens and learning rate 2e-5.
+Only the pretrained checkpoint changes in the learning procedure.
+
+## Reproduce on CT 106
+
+The [pinned snapshot](https://huggingface.co/answerdotai/ModernBERT-large/tree/45bb4654a4d5aaff24dd11d4781fa46d39bf8c13)
+passed verification against the publisher's file hashes. The launcher
+verified pve-nlp, CT 106 llm-inference-new, the study digest and GTX 1080.
+Training dispatch verified the cache mapping. Use the troubleshooting
+checkout for diagnostic-fit. Run from the repository root. For a repeat,
+assign unused run IDs and inspect the small test before fitting.
+
+```bash
+export QUALITATIVE_NLP_CODE_ROOT=/opt/sun-data-analytics-cp13-troubleshooting
+export QUALITATIVE_NLP_EXPANDABLE_SEGMENTS=1
+.venv/bin/python py_scripts/run/model_training/cp13.py --study cp13-v1 check-nlp
+.venv/bin/python py_scripts/run/model_training/cp13.py --study cp13-v1 small-training-test --batch-size 1 --model-run cp13-round4-large-small-004 --checkpoint /mnt/model-cache/nlp-inference/Models/qualitative-codes/base-checkpoints/modernbert-large/45bb4654a4d5aaff24dd11d4781fa46d39bf8c13
+```
+
+The default allocator ran out of memory. With expandable segments,
+`cp13-round4-large-small-004` trained on 16 rows, scored eight, saved,
+and reproduced all probabilities exactly on reload. Peak CUDA allocation
+was 7,933,714,944 bytes. These eight examples test execution only.
+The initial launch used a transient CT service with the same allocator
+setting. The commands here reproduce the worker settings in the foreground.
+
+```bash
+.venv/bin/python py_scripts/run/model_training/cp13.py --study cp13-v1 diagnostic-fit --architecture modernbert --streams-per-talent 4 --context prior4 --epochs 1 --batch-size 1 --recall-floor 0.75 --model-run cp13-round4-large-002 --checkpoint /mnt/model-cache/nlp-inference/Models/qualitative-codes/base-checkpoints/modernbert-large/45bb4654a4d5aaff24dd11d4781fa46d39bf8c13
+```
+
+Read the published summary after completion with the same checkout variable.
+
+```bash
+.venv/bin/python py_scripts/run/model_training/cp13.py --study cp13-v1 results --model-run cp13-round4-large-002
+```
+
+## Decide on validation
+
+Use the [diagnostic fit](../../../lib/model_training/troubleshooting_fit.py)
+for the saved probabilities. Its default cutoff search differs from the
+[exact sweep](../../../lib/model_training/agreement_audit.py). On CT 106,
+align both files by item, video, talent and archived label. Require all
+6,939 validation rows and 931 positives. Apply this calculation to each
+aligned frame using probability for the control and diagnostic_probability
+for large.
+
+```python
+from py_scripts.lib.model_training.agreement_audit import kappa_at_all_cutoffs
+from py_scripts.lib.model_training.targeted_fit import score_rows, split_metrics
+from py_scripts.lib.model_training.troubleshooting import matched_recall
+
+def compare_validation(rows, column):
+    scores = rows[column]
+    sweep = kappa_at_all_cutoffs(rows["archived_label"], scores)
+    cutoff = float(sweep.loc[sweep["kappa"].idxmax(), "cutoff"])
+    scored = score_rows(rows, scores, cutoff)
+    matched = matched_recall(rows.assign(model_probability=scores), "model", 0.75)
+    return cutoff, split_metrics(scored), matched
+```
+
+Control κ was 0.6265 (603 TP, 5,754 TN, 254 FP, 328 FN), with 66 KAT2
+misses. Look for higher κ and fewer KAT2 misses. Compare false positives
+at 75% recall and report actual recall including ties. Inspect each stream
+and talent before interpreting a pooled gain. A small difference on six
+streams with one seed warrants replication. Lock the chosen model and
+cutoff before fresh-stream confirmation. Keep the original test set closed
+during tuning.
+
+## Reuse across constructs
+
+1. Freeze the codebook, eligible units, examples, allowed context and
+   whole-stream partitions. Record prevalence by stream and talent.
+2. Have two people independently code a representative blind sample with
+   the same evidence. Measure human agreement before adjudication. Separately
+   sample disagreements and matched correct cases to diagnose errors.
+   Keep enriched samples out of population estimates.
+3. Distinguish unclear rules, missing evidence, archived label errors and
+   model errors. For CP13, check recipient, context-only appreciation and
+   embedded thanks. Preserve archived labels and version any adjudicated
+   reference separately. Change training examples only on training streams.
+4. Compare a simple baseline, target-only and context inputs, then capacity.
+   Choose thresholds per construct based on missed cases and review burden.
+   Report precision, recall, F1, κ and counts against each reference separately.
+   Confirm on new streams, including unseen talents if that is the intended use.

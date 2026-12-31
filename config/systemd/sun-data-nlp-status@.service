@@ -1,0 +1,14 @@
+[Unit]
+Description=Sample NLP host resources for Research Studio
+
+[Service]
+User=jonathon
+WorkingDirectory=/home/jonathon/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data
+ExecStart=/home/jonathon/sun_data_analytics_projects/Sun_Data_Analytics_Analyze_Talent_Data/.venv/bin/python -B -m py_scripts.run.nlp_hardware status
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+NoNewPrivileges=yes
+ProtectSystem=strict
+PrivateTmp=true
+RuntimeMaxSec=12

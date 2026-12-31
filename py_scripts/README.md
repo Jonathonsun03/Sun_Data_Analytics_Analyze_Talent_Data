@@ -579,3 +579,38 @@ Successful parent completion confirms required commands even when systemd
 unloads individual units. GPU handoff is independent. Verify the timer with
 `systemctl --user status sun-data-pipeline-status.timer`. The Talent Repo owns
 the separate per-channel collection snapshot. Both feed Processing → Pipeline.
+
+### Research Studio hardware tile
+
+The local apps preview invokes `.venv/bin/python -m py_scripts.run.nlp_hardware status`
+from this checkout. The separate `wake` action sends a real packet using
+`model_training/nlp_startup.py` and INFERENCE_MACHINE_MAC. Reading status never
+wakes a machine. `lib/nlp_status.py` sends one self-contained Python sampler over
+strict SSH to the verified pve-nlp host. The sampler includes its own imports and
+helpers because the remote Python interpreter runs without this checkout.
+It samples CPU for one second, lists up to five processes consuming at least 5%
+of one core, then queries NVIDIA utilization, free memory and up to eight compute
+processes per GPU. Labels are executable, script or module names, not job IDs.
+No arguments, paths, or user identities appear in the report. Unavailable SSH,
+missing GPU data and an empty process list do not establish idle capacity.
+
+For the hosted Worker, the authenticated CT 104 bridge uses two fixed routes.
+GET /v1/hardware/proxmox-nlp/status opens a group-restricted systemd socket.
+The socket runs only the fixed status command under the analytics account.
+POST /v1/hardware/proxmox-nlp/wake takes no body and limits successful sends to
+one per 30 seconds. Set INFERENCE_MACHINE_MAC in the root-only bridge environment
+file /etc/sun-data/talent-control-bridge.env using the same target as the local
+configuration. Keep the checkout .env and SSH keys inaccessible to the bridge.
+After verifying the service paths on CT 104, install from the checkout root.
+
+```sh
+sudo install -m 0644 config/systemd/sun-data-nlp-status.socket config/systemd/sun-data-nlp-status@.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now sun-data-nlp-status.socket
+sudo systemctl restart sun-data-talent-control-bridge.service
+```
+
+Verify the status report through the administrator tile after Worker deployment.
+Check that a user without administrator access cannot fetch it. Test waking only
+during a planned offline window, then confirm SSH separately. The tile never
+starts CT 106, reserves GPUs or changes shutdown policy.

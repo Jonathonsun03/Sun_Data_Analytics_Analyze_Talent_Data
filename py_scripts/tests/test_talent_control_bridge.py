@@ -59,6 +59,20 @@ class BridgeTest(unittest.TestCase):
         with response:
             return response.status, json.load(response)
 
+    @patch("py_scripts.lib.talent_control_bridge.wake_nlp_host")
+    def test_wake(self, wake):
+        path = "/v1/hardware/proxmox-nlp/wake"
+        self.assertEqual(self.request(path, method="POST", authenticated=False)[0], 401)
+        self.assertEqual(self.request(path)[0], 405)
+        self.assertEqual(self.request(path, {"target": "other"})[0], 400)
+        wake.assert_not_called()
+        wake.side_effect = ValueError("missing MAC")
+        self.assertEqual(self.request(path, method="POST")[0], 503)
+        wake.side_effect = None
+        self.assertEqual(self.request(path, method="POST"), (200, {"sent": True}))
+        self.assertEqual(self.request(path, method="POST")[0], 429)
+        self.assertEqual(wake.call_count, 2)
+
     def change(self, action, revision):
         return self.request("/v1/talents/TES1", {"action": action, "expected_revision": revision})
 

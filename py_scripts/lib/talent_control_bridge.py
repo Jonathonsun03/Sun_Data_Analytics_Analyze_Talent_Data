@@ -2,9 +2,13 @@
 
 import hmac
 import json
+import socket
+from threading import Lock
+from time import monotonic
 import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from py_scripts.lib.model_training.nlp_startup import wake_nlp_host
 from py_scripts.lib.talent_lifecycle.policy import control_root, records
 from py_scripts.lib.talent_lifecycle.store import ACTIONS, StaleRevision, update_control
 
@@ -23,6 +27,9 @@ def make_server(address, *, secret, catalog_reader):
     """Create a server without starting it; credentials never appear in logs."""
     if not isinstance(secret, str) or len(secret) < 32 or not secret.isascii():
         raise ValueError("Configure an ASCII bridge secret of at least 32 characters")
+
+    wake_lock = Lock()
+    next_wake = 0.0
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_args):
@@ -43,12 +50,39 @@ def make_server(address, *, secret, catalog_reader):
             supplied = self.headers.get("Authorization", "")
             return hmac.compare_digest(supplied.encode(), ("Bearer " + secret).encode())
 
+        def wake(self):
+            nonlocal next_wake
+            if self.command != "POST":
+                return self.reply(405, {"error": "Use POST"})
+            if self.headers.get("Content-Length", "0") != "0" or self.headers.get("Transfer-Encoding"):
+                return self.reply(400, {"error": "Wake takes no parameters"})
+            with wake_lock:
+                if monotonic() < next_wake:
+                    return self.reply(429, {"error": "Wake recently sent"})
+                try:
+                    wake_nlp_host(timeout=5)
+                except (ValueError, RuntimeError, OSError):
+                    return self.reply(503, {"error": "Wake unavailable"})
+                next_wake = monotonic() + 30
+            return self.reply(200, {"sent": True})
+
         def route(self):
             if not self.authorized():
                 return self.reply(401, {"error": "Bridge authentication required"})
             actor = self.headers.get("X-SDA-Lifecycle-Actor", "")
             if len(actor) > 254 or not ACTOR_PATTERN.fullmatch(actor):
                 return self.reply(400, {"error": "Verified actor is required"})
+            if self.path == "/v1/hardware/proxmox-nlp/status":
+                if self.command != "GET":
+                    return self.reply(405, {"error": "Use GET"})
+                with socket.socket(socket.AF_UNIX) as client:
+                    client.settimeout(9)
+                    client.connect("/run/sun-data-nlp-status.sock")
+                    with client.makefile("rb") as stream:
+                        report = json.loads(stream.readline(16384))
+                return self.reply(200, report)
+            if self.path == "/v1/hardware/proxmox-nlp/wake":
+                return self.wake()
             if self.path != "/v1/talents" and not re.fullmatch(
                     r"/v1/talents/[A-Za-z][A-Za-z0-9_-]{0,79}", self.path):
                 return self.reply(404, {"error": "Not found"})
