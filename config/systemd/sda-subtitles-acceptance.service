@@ -1,0 +1,12 @@
+[Unit]
+Description=Allow recurring CT100 subtitles only after the first verified publication
+ConditionHost=sda-analytics
+ConditionPathExists=/etc/sda-subtitles/acceptance
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/sda-subtitles/acceptance
+TimeoutStartSec=infinity
+UMask=0077

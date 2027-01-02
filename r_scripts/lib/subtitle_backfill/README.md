@@ -188,3 +188,37 @@ stage or a held job lock alone does not establish a database lock.
 Only failed connection attempts retry. Once a callback starts, its failures
 propagate after disconnect so a partially completed operation is never
 automatically replayed by the connection helper.
+
+## CT104 subtitle exchange and publication
+
+The remote worker uses the restricted subtitle-v1 endpoint in
+`py_scripts/run/subtitle_exchange.py`. The CT104 claim manager selects one
+eligible English full track, checks processing controls and exports an isolated
+snapshot. The R adapter validates the source checksum and seeds matching
+checkpoints. On return the endpoint verifies the packet, snapshot and source
+before transactional publication. The CT104 path unit
+`sda-subtitle-publication.path` triggers `sda-publish-dashboard.service`
+for PostgreSQL publication. The acceptance service and timer under
+`config/systemd` are host-specific CT100 templates.
+
+During nightly ingestion, new claims and result imports can be deferred.
+Inspect the owner and its heartbeat under `Processed/Talent_Data/subtitle-v1`
+and compare the claimed video with the stage files under
+`Talent_data/Logs/subtitle_sentence_backfill/control`. Keep tokens private.
+Check the worker before interpreting a quiet heartbeat. Historical running
+attempts in DuckDB do not establish live ownership. Never clear an owner,
+checkpoint or lock to speed up publication.
+
+Use the same selection as `exchange_track()` for backlog. Start with
+`list_subtitle_backfill_tracks(..., exclude_current = TRUE)`, full_track
+and subtitle_sentence_v2. Apply processing policy, require known English
+and a nonempty track type, and report the active claim separately. Raw video
+count minus sentence video count includes ineligible tracks. Check recent
+attempts and block status in `ops.subtitle_backfill_attempts` and
+`ops.subtitle_reconstruction_blocks`. Confirm the dashboard writer committed
+and compare published video IDs in `text.subtitle_sentence_units` with the
+eligible DuckDB results.
+
+Run `python -m unittest py_scripts.tests.test_subtitle_exchange` from the
+analysis repository root. The isolated round trip requires
+`SDA_TEST_SUBTITLE_FIXTURE`. Never point a test at production.

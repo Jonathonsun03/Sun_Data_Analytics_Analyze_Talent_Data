@@ -1,0 +1,11 @@
+[Unit]
+Description=Retry the guarded subtitle handoff every ten minutes until accepted
+ConditionHost=sda-analytics
+
+[Timer]
+OnCalendar=*-*-* *:06/10:00 America/New_York
+AccuracySec=10s
+Unit=sda-subtitles-acceptance.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,11 @@
+[Unit]
+Description=Publish newly committed subtitle results with the protected dashboard writer
+Requires=user@1000.service
+After=user@1000.service
+
+[Path]
+PathChanged=/run/user/1000/sda-subtitle-publication
+Unit=sda-publish-dashboard.service
+
+[Install]
+WantedBy=multi-user.target
